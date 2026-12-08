@@ -20,7 +20,7 @@ const parseJSONField = (field) => {
     }
 };
 
-// ✅ NEW: Generate a URL-safe slug from a product name
+// Generate a URL-safe slug from a product name
 const generateSlugBase = (name) => {
     return name
         .toLowerCase()
@@ -31,7 +31,7 @@ const generateSlugBase = (name) => {
         .replace(/^-|-$/g, "");         // trim leading/trailing dashes
 };
 
-// ✅ NEW: Generate a UNIQUE slug (adds -1, -2 if duplicate)
+// Generate a UNIQUE slug (adds -1, -2 if duplicate)
 const generateUniqueSlug = async (name, excludeProductId = null) => {
     const base = generateSlugBase(name);
     if (!base) return `product-${Date.now()}`;   // safety fallback
@@ -77,7 +77,7 @@ const deleteInventoryForProduct = async (productId) => {
 // Delete inventory for a specific variation
 const deleteInventoryForVariation = async (productId, variationId) => {
     await Inventory.deleteOne({ productId, variationId });
-    await StockHistory.deleteOne({ productId, variationId });
+    await StockHistory.deleteMany({ productId, variationId });
 };
 
 // ========== CREATE PRODUCT ==========
@@ -114,7 +114,7 @@ router.post("/create", authAdmin, upload.fields([
 
         const productId = `PROD-${Date.now()}`;
 
-        // ✅ GENERATE UNIQUE SLUG FROM NAME
+        // Generate unique slug from name
         const slug = await generateUniqueSlug(name);
         console.log(`📝 Generated slug: "${slug}" for product "${name}"`);
 
@@ -152,7 +152,7 @@ router.post("/create", authAdmin, upload.fields([
         // Create product
         const product = new Product({
             productId,
-            slug,                // ✅ SAVE SLUG
+            slug,
             name,
             description,
             specifications: parsedSpecifications,
@@ -181,21 +181,38 @@ router.post("/create", authAdmin, upload.fields([
 // ========== GET ALL PRODUCTS ==========
 router.get("/get-all", async (req, res) => {
     try {
-        const { page = 1, limit = 10, search = "", mainCategory, subCategory, random } = req.query;
-        const skip = (parseInt(page) - 1) * parseInt(limit);
-        const limitNum = parseInt(limit);
+        const { search = "", mainCategory, subCategory, random, sort = "newest" } = req.query;
+        const page = Math.max(parseInt(req.query.page) || 1, 1);
+        const limit = Math.max(parseInt(req.query.limit) || 10, 1);
         const isRandom = random === "true";
 
-        let query = {};
-        if (search) {
-            query = { name: { $regex: search, $options: "i" } };
+        const query = {};
+        const searchText = String(search).trim();
+        if (searchText) {
+            // Escape special characters so they are searched as plain text
+            const safeSearch = searchText.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+            query.name = { $regex: safeSearch, $options: "i" };
         }
-        if (mainCategory) {
-            query.mainCategory = mainCategory.toLowerCase();
-        }
-        if (subCategory) {
-            query.subCategory = subCategory.toLowerCase();
-        }
+        if (mainCategory) query.mainCategory = mainCategory.toLowerCase();
+        if (subCategory) query.subCategory = subCategory.toLowerCase();
+
+        const projection = {
+            productId: 1,
+            slug: 1,
+            name: 1,
+            thumbnail: 1,
+            description: 1,
+            createdAt: 1,
+            mainCategory: 1,
+            subCategory: 1,
+            variations: 1,
+        };
+
+        const sortOptions = {
+            newest: { createdAt: -1, _id: -1 },
+            price_low: { lowestPrice: 1, _id: 1 },
+            price_high: { lowestPrice: -1, _id: 1 },
+        };
 
         let products;
         let total;
@@ -203,34 +220,23 @@ router.get("/get-all", async (req, res) => {
         if (isRandom) {
             products = await Product.aggregate([
                 { $match: query },
-                { $sample: { size: limitNum } },
-                {
-                    $project: {
-                        productId: 1,
-                        slug: 1,           // ✅ INCLUDE SLUG
-                        name: 1,
-                        thumbnail: 1,
-                        description: 1,
-                        createdAt: 1,
-                        mainCategory: 1,
-                        subCategory: 1,
-                        variations: 1,
-                    },
-                },
+                { $sample: { size: limit } },
+                { $project: projection },
             ]);
             total = products.length;
         } else {
-            const [found, count] = await Promise.all([
-                Product.find(query)
-                    .select("productId slug name thumbnail description createdAt variations mainCategory subCategory")   // ✅ ADDED slug
-                    .skip(skip)
-                    .limit(limitNum)
-                    .sort({ createdAt: -1 })
-                    .lean(),
+            // Sorting runs on all matching products before pagination
+            [products, total] = await Promise.all([
+                Product.aggregate([
+                    { $match: query },
+                    { $addFields: { lowestPrice: { $min: "$variations.sellingPrice" } } },
+                    { $sort: sortOptions[sort] || sortOptions.newest },
+                    { $skip: (page - 1) * limit },
+                    { $limit: limit },
+                    { $project: projection },
+                ]),
                 Product.countDocuments(query),
             ]);
-            products = found;
-            total = count;
         }
 
         // Get inventory for each product
@@ -243,7 +249,7 @@ router.get("/get-all", async (req, res) => {
 
             return {
                 productId: p.productId,
-                slug: p.slug,              // ✅ RETURN SLUG
+                slug: p.slug,
                 name: p.name,
                 thumbnail: p.thumbnail,
                 description: p.description,
@@ -264,10 +270,10 @@ router.get("/get-all", async (req, res) => {
             success: true,
             data: productsWithPrices,
             pagination: {
-                currentPage: parseInt(page),
-                totalPages: Math.ceil(total / limitNum),
+                currentPage: page,
+                totalPages: Math.ceil(total / limit),
                 totalItems: total,
-                limit: limitNum,
+                limit,
             },
         });
     } catch (error) {
@@ -280,7 +286,7 @@ router.get("/get/:id", async (req, res) => {
     try {
         const { id } = req.params;
 
-        // ✅ Try slug first, then fallback to productId (backward compatibility)
+        // Try slug first, then fall back to productId (backward compatibility)
         let product = await Product.findOne({ slug: id.toLowerCase() }).lean();
         if (!product) {
             product = await Product.findOne({ productId: id }).lean();
@@ -357,7 +363,7 @@ router.put("/update/:id", authAdmin, upload.fields([
             product.subCategory = subCategory.toLowerCase();
         }
 
-        // ✅ UPDATE NAME + REGENERATE SLUG ONLY IF NAME CHANGED
+        // Update name and regenerate slug only if name changed
         if (name && name !== product.name) {
             console.log(`📝 Name changed: "${product.name}" → "${name}"`);
             console.log(`   Old slug: "${product.slug}"`);
@@ -507,7 +513,7 @@ router.delete("/delete/:id", authAdmin, async (req, res) => {
     }
 });
 
-// ========== 🆕 MIGRATION ROUTE (run ONCE to add slugs to old products) ==========
+// ========== MIGRATION ROUTE (run ONCE to add slugs to old products) ==========
 // POST /products/admin/migrate-slugs
 router.post("/admin/migrate-slugs", authAdmin, async (req, res) => {
     try {

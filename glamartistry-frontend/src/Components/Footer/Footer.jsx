@@ -1,80 +1,95 @@
-import React from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useLocation, Link } from "react-router-dom";
 import "./Footer.scss";
-import { FiInstagram, FiFacebook, FiLinkedin, FiYoutube, FiMapPin } from "react-icons/fi";
+import {
+  FiInstagram, FiFacebook, FiLinkedin, FiYoutube, FiMapPin, FiPhone, FiMail,
+  FiHome, FiMessageCircle, FiGift, FiChevronRight, FiArrowUpRight, FiArrowUp
+} from "react-icons/fi";
 import { motion, useInView } from "framer-motion";
 import logo from "../../assets/logo/logo.png";
 
+const MAX_FOOTER_LINKS = 5;
+
+const categoryPath = (main, sub) =>
+  `/category/${encodeURIComponent(main)}/${encodeURIComponent(sub)}`;
+
+const companyLinks = [
+  { path: "/", label: "Home", Icon: FiHome },
+  { path: "/contact", label: "Contact", Icon: FiMessageCircle },
+  { path: "/gifts", label: "Gifts", Icon: FiGift },
+];
+
+const contactLinks = [
+  { href: "tel:+911233456781", label: "+91 1233456781", Icon: FiPhone },
+  { href: "mailto:glamartistry@gmail.com", label: "glamartistry@gmail.com", Icon: FiMail },
+  {
+    href: "https://maps.google.com/?q=41+Luna+Rd+Taluko+Padra+District+Vadodara+391440+Gujarat",
+    label: "Vadodara-391440, Gujarat.",
+    Icon: FiMapPin,
+    external: true,
+  },
+];
+
+const socialLinks = [
+  { href: "https://instagram.com", label: "Instagram", Icon: FiInstagram },
+  { href: "https://facebook.com", label: "Facebook", Icon: FiFacebook },
+  { href: "https://linkedin.com", label: "LinkedIn", Icon: FiLinkedin },
+  { href: "https://youtube.com", label: "YouTube", Icon: FiYoutube },
+];
+
+const containerVariants = {
+  hidden: { opacity: 0 },
+  visible: { opacity: 1, transition: { staggerChildren: 0.1, delayChildren: 0.2 } }
+};
+
+const itemVariants = {
+  hidden: { opacity: 0, y: 30 },
+  visible: { opacity: 1, y: 0, transition: { duration: 0.6, ease: [0.25, 0.46, 0.45, 0.94] } }
+};
+
 const Footer = () => {
-  const sectionRef = React.useRef(null);
+  const sectionRef = useRef(null);
   const isInView = useInView(sectionRef, { once: true, amount: 0.1 });
-  const location = useLocation();   // ✅ ADDED
+  const location = useLocation();
+  const [productLinks, setProductLinks] = useState([]);
 
-  const containerVariants = {
-    hidden: { opacity: 0 },
-    visible: {
-      opacity: 1,
-      transition: {
-        staggerChildren: 0.1,
-        delayChildren: 0.2
+  // Show the sub categories that have the most products
+  useEffect(() => {
+    const fetchLinks = async () => {
+      try {
+        const response = await fetch(`${import.meta.env.VITE_API_URL}/categories/menu`);
+        const data = await response.json();
+        if (!data.success) return;
+
+        const links = data.data
+          .flatMap((main) =>
+            main.subCategories.map((sub) => ({
+              path: categoryPath(main.name, sub.name),
+              label: sub.displayName,
+              mainLabel: main.displayName,
+              count: sub.productCount,
+            }))
+          )
+          .sort((a, b) => b.count - a.count)
+          .slice(0, MAX_FOOTER_LINKS);
+
+        // Add the main category name when two sub categories share a name
+        setProductLinks(
+          links.map((link) =>
+            links.filter((l) => l.label === link.label).length > 1
+              ? { ...link, label: `${link.label} (${link.mainLabel})` }
+              : link
+          )
+        );
+      } catch (error) {
+        console.error("[Footer] Failed to fetch categories:", error);
       }
-    }
-  };
+    };
+    fetchLinks();
+  }, []);
 
-  const itemVariants = {
-    hidden: { opacity: 0, y: 30 },
-    visible: {
-      opacity: 1,
-      y: 0,
-      transition: {
-        duration: 0.6,
-        ease: [0.25, 0.46, 0.45, 0.94]
-      }
-    }
-  };
-
-  const socialVariants = {
-    hover: {
-      scale: 1.15,
-      y: -3,
-      transition: {
-        duration: 0.2,
-        ease: "easeOut"
-      }
-    },
-    tap: {
-      scale: 0.95
-    }
-  };
-
-  const linkVariants = {
-    hover: {
-      x: 5,
-      transition: {
-        duration: 0.2,
-        ease: "easeOut"
-      }
-    }
-  };
-
-  // ✅ Helper — check if link is active
+  // Check if a link is active
   const isActive = (path) => location.pathname === path;
-
-  const handleContactClick = () => {
-    window.location.href = "mailto:glamartistry@gmail.com";
-  };
-
-  const handleMapClick = () => {
-    window.open("https://maps.google.com/?q=41+Luna+Rd+Taluko+Padra+District+Vadodara+391440+Gujarat", "_blank");
-  };
-
-  const handleTechorsesClick = () => {
-    window.open("https://techorses.com", "_blank");
-  };
-
-  const handleSocialClick = (url) => {
-    window.open(url, "_blank");
-  };
 
   return (
     <motion.footer
@@ -88,88 +103,62 @@ const Footer = () => {
 
         {/* LOGO + TAGLINE */}
         <motion.div className="footer-col footer-logo" variants={itemVariants}>
-          <motion.img
-            src={logo}
-            alt="logo"
-            whileHover={{ scale: 1.05 }}
-            transition={{ duration: 0.3 }}
-            onClick={() => window.location.href = "/"}
-            style={{ cursor: "pointer" }}
-          />
-          <p>YOUR TABLE,<br />YOUR CANVAS!</p>
+          <Link to="/" className="footer-logo__link">
+            <img src={logo} alt="logo" />
+          </Link>
+          <p className="footer-tagline">YOUR TABLE,<br />YOUR CANVAS!</p>
         </motion.div>
 
         {/* COMPANY */}
         <motion.div className="footer-col page-links" variants={itemVariants}>
           <h4>COMPANY</h4>
           <ul>
-            <motion.li variants={linkVariants} whileHover="hover">
-              <Link to="/" className={isActive("/") ? "active-link" : ""}>
-                Home
-              </Link>
-            </motion.li>
-            <motion.li variants={linkVariants} whileHover="hover">
-              <Link to="/contact" className={isActive("/contact") ? "active-link" : ""}>
-                Contact
-              </Link>
-            </motion.li>
-            <motion.li variants={linkVariants} whileHover="hover">
-              <Link to="/gifts" className={isActive("/gifts") ? "active-link" : ""}>
-                Gifts
-              </Link>
-            </motion.li>
+            {companyLinks.map(({ path, label, Icon }) => (
+              <li key={path}>
+                <Link to={path} className={`footer-link ${isActive(path) ? "active-link" : ""}`}>
+                  <Icon className="footer-link__icon" />
+                  <span>{label}</span>
+                </Link>
+              </li>
+            ))}
           </ul>
         </motion.div>
 
         {/* PRODUCTS */}
-        <motion.div className="footer-col" variants={itemVariants}>
-          <h4>PRODUCTS</h4>
-          <ul>
-            <motion.li variants={linkVariants} whileHover="hover">
-              <Link
-                to="/drinkware"
-                className={isActive("/drinkware") ? "active-link" : ""}
-              >
-                Drinkware
-              </Link>
-            </motion.li>
-            <motion.li variants={linkVariants} whileHover="hover">
-              <Link
-                to="/kitchenware"
-                className={isActive("/kitchenware") ? "active-link" : ""}
-              >
-                Kitchenware
-              </Link>
-            </motion.li>
-          </ul>
-        </motion.div>
+        {productLinks.length > 0 && (
+          <motion.div className="footer-col" variants={itemVariants}>
+            <h4>PRODUCTS</h4>
+            <ul>
+              {productLinks.map((link) => (
+                <li key={link.path}>
+                  <Link to={link.path} className={`footer-link ${isActive(link.path) ? "active-link" : ""}`}>
+                    <FiChevronRight className="footer-link__icon" />
+                    <span>{link.label}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </motion.div>
+        )}
 
         {/* CONTACT */}
-        <motion.div className="footer-col" variants={itemVariants}>
-          <motion.p
-            whileHover={{ x: 3 }}
-            transition={{ duration: 0.2 }}
-            onClick={() => window.location.href = "tel:+911233456781"}
-            style={{ cursor: "pointer" }}
-          >
-            +91 1233456781
-          </motion.p>
-          <motion.p
-            whileHover={{ x: 3 }}
-            transition={{ duration: 0.2 }}
-            onClick={handleContactClick}
-            style={{ cursor: "pointer" }}
-          >
-            glamartistry@gmail.com
-          </motion.p>
-          <motion.p
-            whileHover={{ x: 3 }}
-            transition={{ duration: 0.2 }}
-            onClick={handleMapClick}
-            style={{ cursor: "pointer" }}
-          >
-            SayajiGanj Vadodara-391440, Gujarat.
-          </motion.p>
+        <motion.div className="footer-col footer-contact" variants={itemVariants}>
+          <h4>GET IN TOUCH</h4>
+          <ul>
+            {contactLinks.map(({ href, label, Icon, external }) => (
+              <li key={href}>
+                <a
+                  href={href}
+                  className="footer-contact__card"
+                  {...(external && { target: "_blank", rel: "noopener noreferrer" })}
+                >
+                  <span className="footer-contact__icon"><Icon /></span>
+                  <span className="footer-contact__text">{label}</span>
+                  <FiArrowUpRight className="footer-contact__arrow" />
+                </a>
+              </li>
+            ))}
+          </ul>
         </motion.div>
 
       </div>
@@ -180,49 +169,27 @@ const Footer = () => {
           <p>Copyright © 2026 Glam Artistry, All Rights Reserved.</p>
           <p>
             Design and Developed by{" "}
-            <motion.span
-              whileHover={{ color: "#2ab453", cursor: "pointer" }}
-              transition={{ duration: 0.2 }}
-              onClick={handleTechorsesClick}
-            >
+            <a href="https://techorses.com" target="_blank" rel="noopener noreferrer">
               Techorses
-            </motion.span>
+            </a>
           </p>
         </div>
 
         <div className="footer-social">
-          <motion.div
-            variants={socialVariants}
-            whileHover="hover"
-            whileTap="tap"
-            onClick={() => handleSocialClick("https://instagram.com")}
+          {socialLinks.map(({ href, label, Icon }) => (
+            <a key={label} href={href} target="_blank" rel="noopener noreferrer" aria-label={label}>
+              <Icon />
+            </a>
+          ))}
+
+          <button
+            type="button"
+            className="footer-top"
+            aria-label="Back to top"
+            onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
           >
-            <FiInstagram />
-          </motion.div>
-          <motion.div
-            variants={socialVariants}
-            whileHover="hover"
-            whileTap="tap"
-            onClick={() => handleSocialClick("https://facebook.com")}
-          >
-            <FiFacebook />
-          </motion.div>
-          <motion.div
-            variants={socialVariants}
-            whileHover="hover"
-            whileTap="tap"
-            onClick={() => handleSocialClick("https://linkedin.com")}
-          >
-            <FiLinkedin />
-          </motion.div>
-          <motion.div
-            variants={socialVariants}
-            whileHover="hover"
-            whileTap="tap"
-            onClick={() => handleSocialClick("https://youtube.com")}
-          >
-            <FiYoutube />
-          </motion.div>
+            <FiArrowUp />
+          </button>
         </div>
       </motion.div>
     </motion.footer>

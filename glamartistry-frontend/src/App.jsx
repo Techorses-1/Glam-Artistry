@@ -1,18 +1,18 @@
 import React from "react";
-import { BrowserRouter as Router, Routes, Route } from "react-router-dom";
-import { useLocation } from "react-router-dom";
+import { BrowserRouter as Router, Routes, Route, useLocation } from "react-router-dom";
 
 import "./App.css";
-
-// Pages
 
 // Components
 import Navbar from "./Components/Navbar/Navbar";
 import Footer from "./Components/Footer/Footer";
 import ScrollToTop from "./Components/GoToTop/ScrollToTop";
+
+// Pages
 import Home from "./Pages/Home/Home";
 import Drinkware from "./Pages/Products/DrinkWare/Drinkware";
 import Kitchenware from "./Pages/Products/KitchenWare/Kitchenware";
+import CategoryPage from "./Pages/CategoryPage/CategoryPage";
 import AdminDashboard from "./Pages/Admin/Dashboard/AdminDashboard";
 import AdminAuth from "./Pages/Admin/AdminAuth/AdminAuth";
 import AdminLayout from "./Pages/Admin/AdminLayout/AdminLayout";
@@ -32,26 +32,25 @@ import Contact from "./Pages/Contact/Contact";
 const AppContent = () => {
   const location = useLocation();
   const isAdminRoute = location.pathname.startsWith("/admin");
-  const isLoginPage = location.pathname === "/login";  // ← ADD THIS LINE
+  const isLoginPage = location.pathname === "/login";
 
   return (
     <>
       <ScrollToTop />
-      {!isAdminRoute && !isLoginPage && <Navbar />}  {/* ← UPDATE THIS LINE */}
+      {!isAdminRoute && !isLoginPage && <Navbar />}
 
       <Routes>
         <Route path="/" element={<Home />} />
-        <Route path="*" element={<NotFound />} />
         <Route path="/contact" element={<Contact />} />
         <Route path="/drinkware" element={<Drinkware />} />
         <Route path="/kitchenware" element={<Kitchenware />} />
+        <Route path="/category/:mainCategory/:subCategory" element={<CategoryPage />} />
 
         <Route path="/wishlist" element={<WishlistPage />} />
         <Route path="/profile" element={<ProfilePage />} />
 
-         <Route path="/product/:productId" element={<ProductPage />} />\
-         <Route path="/checkout" element={<CheckoutPage />} />
-
+        <Route path="/product/:productId" element={<ProductPage />} />
+        <Route path="/checkout" element={<CheckoutPage />} />
 
         {/* Admin Auth Route (No Layout) */}
         <Route path="/admin/login" element={<AdminAuth />} />
@@ -65,12 +64,12 @@ const AppContent = () => {
           <Route path="products" element={<ProductManage />} />
           <Route path="inventory" element={<AdminInventory />} />
           <Route path="orders" element={<AdminOrders />} />
-
-
         </Route>
+
+        <Route path="*" element={<NotFound />} />
       </Routes>
 
-      {!isAdminRoute && !isLoginPage && <Footer />}  {/* ← UPDATE THIS LINE */}
+      {!isAdminRoute && !isLoginPage && <Footer />}
     </>
   );
 };

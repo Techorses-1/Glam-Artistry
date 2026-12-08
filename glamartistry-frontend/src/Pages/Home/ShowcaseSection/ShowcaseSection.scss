@@ -11,7 +11,6 @@
 }
 
 /* ─── TOP SPLIT ─── */
-
 .main-showcase {
     background: #eaf3f3;
     width: 100%;
@@ -85,93 +84,39 @@
     margin: 30px auto 0;
 }
 
-/* ─── DESKTOP GRID ─── */
-.showcase-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 16px;
-    padding: 0 20px;
-
-    @media (max-width: 992px) {
-        display: none;
-    }
-}
-
-/* ─── CARD ─── */
-.showcase-card {
-    position: relative;
-    overflow: hidden;
-    border-radius: 4px;
-    cursor: pointer;
-    transition: transform 0.4s ease;
-
-    &:hover {
-        transform: translateY(-5px);
-    }
-
-    .card-image-wrapper {
-        position: relative;
-        overflow: hidden;
-        border-radius: 4px;
-
-        img {
-            width: 100%;
-            height: 320px;
-            object-fit: cover;
-            display: block;
-            transition: transform 0.5s cubic-bezier(0.25, 0.46, 0.45, 0.94);
-
-            @media (max-width: 480px) {
-                height: 260px;
-            }
-        }
-    }
-
-    &:hover .card-image-wrapper img {
-        transform: scale(1.05);
-    }
-}
-
-/* ─── LABEL ─── */
-.showcase-label {
-    position: absolute;
-    bottom: 20px;
-    left: 50%;
-    transform: translateX(-50%);
-    background: #fff;
-    padding: 10px 24px;
-    font-weight: 600;
-    font-size: 15px;
-    letter-spacing: 0.5px;
-    white-space: nowrap;
-    border-radius: 30px;
-    font-family: "Content", sans-serif;
-    cursor: pointer;
-    transition: background-color 0.3s ease, color 0.3s ease, box-shadow 0.3s ease;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-    z-index: 2;
-
-    &:hover {
-        background: #222;
-        color: #fff;
-        box-shadow: 0 6px 20px rgba(0, 0, 0, 0.15);
-    }
-}
-
-/* ─── MOBILE / TABLET SLIDER ─── */
 .showcase-slider {
-    display: none;
     position: relative;
-    padding: 0;
+    padding: 0 20px;
 
     .swiper {
         width: 100%;
         overflow: hidden;
     }
 
-    .showcase-card {
-        .card-image-wrapper img {
+    @media (max-width: 992px) {
+        padding: 0;
+    }
+}
+
+/* ─── CARD ─── */
+.showcase-card {
+    position: relative;
+    display: block;
+    overflow: hidden;
+    border-radius: 8px;
+    color: inherit;
+    text-decoration: none;
+
+    .card-image-wrapper {
+        position: relative;
+        overflow: hidden;
+
+        img {
+            width: 100%;
             height: 320px;
+            object-fit: cover;
+            display: block;
+            transition: transform 0.7s cubic-bezier(0.25, 0.46, 0.45, 0.94);
 
             @media (max-width: 768px) {
                 height: 280px;
@@ -181,10 +126,84 @@
                 height: 260px;
             }
         }
+
+        /* Dark fade on hover */
+        &::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(to top, rgba(43, 38, 100, 0.65), transparent 60%);
+            opacity: 0;
+            transition: opacity 0.4s ease;
+        }
     }
 
-    @media (max-width: 992px) {
-        display: block;
+    /* Inner frame on hover */
+    &::before {
+        content: "";
+        position: absolute;
+        inset: 14px;
+        z-index: 1;
+        border: 1.5px solid rgba(255, 255, 255, 0.85);
+        border-radius: 6px;
+        opacity: 0;
+        transform: scale(1.06);
+        pointer-events: none;
+        transition: opacity 0.4s ease, transform 0.4s ease;
+    }
+
+    &:hover {
+        &::before {
+            opacity: 1;
+            transform: scale(1);
+        }
+
+        .card-image-wrapper::after {
+            opacity: 1;
+        }
+
+        .card-image-wrapper img {
+            transform: scale(1.08);
+        }
+
+        .showcase-label {
+            background: #2b2664;
+            color: #fff;
+
+            svg {
+                width: 18px;
+                margin-left: 8px;
+                opacity: 1;
+            }
+        }
+    }
+}
+
+/* ─── LABEL ─── */
+.showcase-label {
+    position: absolute;
+    bottom: 28px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    background: #fff;
+    color: #1a1a2e;
+    padding: 10px 24px;
+    border-radius: 30px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+    font-family: "Content", sans-serif;
+    font-weight: 600;
+    font-size: 15px;
+    letter-spacing: 0.5px;
+    white-space: nowrap;
+    transition: background-color 0.3s ease, color 0.3s ease;
+
+    svg {
+        width: 0;
+        opacity: 0;
+        transition: all 0.3s ease;
     }
 }
 
@@ -195,30 +214,28 @@
     top: 50%;
     transform: translateY(-50%);
     z-index: 10;
-    background: #fff;
+    width: 40px;
+    height: 40px;
+    padding: 0;
     border: none;
-    outline: none;
-    cursor: pointer;
-    width: 35px;
-    height: 35px;
     border-radius: 50%;
+    background: #fff;
+    cursor: pointer;
     display: flex;
     align-items: center;
     justify-content: center;
-    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.15);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
     transition: all 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94);
 
     svg {
         font-size: 22px;
-        color: #222;
+        color: #2b2664;
         stroke-width: 2.2px;
-        transition: color 0.3s ease;
     }
 
     &:hover {
-        background: #222;
-        box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
-        transform: translateY(-50%) scale(1.05);
+        background: #2b2664;
+        transform: translateY(-50%) scale(1.1);
 
         svg {
             color: #fff;
@@ -231,14 +248,40 @@
 }
 
 .showcase-prev {
-    left: 10px;
+    left: 0;
+
+    @media (max-width: 992px) {
+        left: 10px;
+    }
 }
 
 .showcase-next {
-    right: 10px;
+    right: 0;
+
+    @media (max-width: 992px) {
+        right: 10px;
+    }
 }
 
-.swiper-button-disabled {
-    opacity: 0.35;
-    pointer-events: none;
+/* ─── LOADING ─── */
+.showcase-loading {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    padding: 0 20px;
+
+    div {
+        height: 320px;
+        border-radius: 8px;
+        background: #eaf3f3;
+    }
+
+    @media (max-width: 992px) {
+        grid-template-columns: 1fr;
+        padding: 0;
+
+        div+div {
+            display: none;
+        }
+    }
 }

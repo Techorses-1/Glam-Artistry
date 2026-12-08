@@ -1,11 +1,14 @@
 import React, { useState, useEffect, useRef } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
-    FiSearch, FiHeart, FiShoppingCart, FiUser, FiChevronDown
+    FiSearch, FiHeart, FiShoppingCart, FiUser, FiChevronDown, FiChevronRight
 } from "react-icons/fi";
 import logo from "../../assets/logo/logo.png";
 import "./Navbar.scss";
 import CartSidebar from "../../Pages/Cart/CartSidebar";
+
+const categoryPath = (main, sub) =>
+    `/category/${encodeURIComponent(main)}/${encodeURIComponent(sub)}`;
 
 const Navbar = () => {
     const [menuOpen, setMenuOpen] = useState(false);
@@ -14,11 +17,32 @@ const Navbar = () => {
     const [showCartSidebar, setShowCartSidebar] = useState(false);
     const [cartCount, setCartCount] = useState(0);
     const [wishlistCount, setWishlistCount] = useState(0);
+    const [categories, setCategories] = useState([]);
+    const [menuStatus, setMenuStatus] = useState("loading");
+    const [activeMain, setActiveMain] = useState(null);
+    const [mobileMain, setMobileMain] = useState(null);
     const menuRef = useRef(null);
     const hamburgerRef = useRef(null);
     const dropdownRef = useRef(null);
     const location = useLocation();
     const navigate = useNavigate();
+
+    // Fetch main categories with their sub categories
+    useEffect(() => {
+        const fetchMenu = async () => {
+            try {
+                const response = await fetch(`${import.meta.env.VITE_API_URL}/categories/menu`);
+                const data = await response.json();
+                if (!data.success) throw new Error(data.message);
+                setCategories(data.data);
+                setMenuStatus("ready");
+            } catch (error) {
+                console.error("[Navbar] Failed to fetch category menu:", error);
+                setMenuStatus("error");
+            }
+        };
+        fetchMenu();
+    }, []);
 
     // Check if user is logged in
     const checkAuth = async () => {
@@ -27,7 +51,6 @@ const Navbar = () => {
                 credentials: "include",
             });
             setIsLoggedIn(response.ok);
-            console.log("[Navbar] checkAuth status:", response.status, "loggedIn:", response.ok);
             return response.ok;
         } catch (err) {
             console.error("[Navbar] checkAuth error:", err);
@@ -48,31 +71,14 @@ const Navbar = () => {
                 }),
             ]);
 
-            console.log("[Navbar] /cart/summary status:", cartRes.status);
-            console.log("[Navbar] /wishlist/get status:", wishlistRes.status);
-
             if (cartRes.ok) {
                 const cartData = await cartRes.json();
-                console.log("[Navbar] cart response:", cartData);
-                if (cartData.success) {
-                    const c = cartData.totalItems || 0;
-                    console.log("[Navbar] setting cartCount =", c);
-                    setCartCount(c);
-                }
-            } else {
-                console.warn("[Navbar] cart fetch not ok, status:", cartRes.status);
+                if (cartData.success) setCartCount(cartData.totalItems || 0);
             }
 
             if (wishlistRes.ok) {
                 const wishlistData = await wishlistRes.json();
-                console.log("[Navbar] wishlist response:", wishlistData);
-                if (wishlistData.success) {
-                    const w = wishlistData.count || 0;
-                    console.log("[Navbar] setting wishlistCount =", w);
-                    setWishlistCount(w);
-                }
-            } else {
-                console.warn("[Navbar] wishlist fetch not ok, status:", wishlistRes.status);
+                if (wishlistData.success) setWishlistCount(wishlistData.count || 0);
             }
         } catch (error) {
             console.error("[Navbar] Failed to fetch counts:", error);
@@ -82,12 +88,10 @@ const Navbar = () => {
     // On route change: verify auth, then fetch counts
     useEffect(() => {
         const run = async () => {
-            console.log("[Navbar] route changed:", location.pathname);
             const loggedIn = await checkAuth();
             if (loggedIn) {
                 await fetchCounts();
             } else {
-                console.log("[Navbar] not logged in, resetting counts to 0");
                 setCartCount(0);
                 setWishlistCount(0);
             }
@@ -129,11 +133,20 @@ const Navbar = () => {
         return () => document.removeEventListener("mousedown", handleClickOutside);
     }, [menuOpen, dropdownOpen]);
 
-    // Close dropdown on route change
+    // Close menus on route change
     useEffect(() => {
         setDropdownOpen(false);
         setMenuOpen(false);
     }, [location]);
+
+    // Reset the opened sub menus when a menu closes
+    useEffect(() => {
+        if (!dropdownOpen) setActiveMain(null);
+    }, [dropdownOpen]);
+
+    useEffect(() => {
+        if (!menuOpen) setMobileMain(null);
+    }, [menuOpen]);
 
     // Handle protected navigation
     const handleProtectedNavigation = (path) => {
@@ -153,8 +166,14 @@ const Navbar = () => {
         }
     };
 
-    // Check if any products subpage is active
-    const isProductsActive = location.pathname === "/drinkware" || location.pathname === "/kitchenware";
+    // Check if a category page is active
+    const isProductsActive = location.pathname.startsWith("/category/");
+
+    const menuMessage =
+        menuStatus === "loading" ? "Loading..."
+            : menuStatus === "error" ? "Could not load categories"
+                : categories.length === 0 ? "No categories available"
+                    : "";
 
     return (
         <>
@@ -190,25 +209,49 @@ const Navbar = () => {
                                 <span>PRODUCTS</span>
                                 <FiChevronDown className={`dropdown-icon ${dropdownOpen ? "rotate" : ""}`} />
                             </div>
-                            <ul className="navbar-dropdown-menu">
-                                <li>
-                                    <NavLink
-                                        to="/drinkware"
-                                        className="dropdown-link"
-                                        onClick={() => setDropdownOpen(false)}
+
+                            <ul className="navbar-dropdown-menu cat-menu">
+                                {menuMessage && <li className="cat-empty">{menuMessage}</li>}
+
+                                {categories.map((main) => (
+                                    <li
+                                        key={main._id}
+                                        className={`cat-item ${activeMain === main._id ? "open" : ""}`}
+                                        onMouseEnter={() => setActiveMain(main._id)}
+                                        onMouseLeave={() => setActiveMain(null)}
                                     >
-                                        Drinkware
-                                    </NavLink>
-                                </li>
-                                <li>
-                                    <NavLink
-                                        to="/kitchenware"
-                                        className="dropdown-link"
-                                        onClick={() => setDropdownOpen(false)}
-                                    >
-                                        Kitchenware
-                                    </NavLink>
-                                </li>
+                                        <button
+                                            type="button"
+                                            className="cat-main"
+                                            onClick={() => setActiveMain(main._id)}
+                                            onFocus={() => setActiveMain(main._id)}
+                                        >
+                                            <span>{main.displayName}</span>
+                                            <FiChevronRight />
+                                        </button>
+
+                                        {activeMain === main._id && (
+                                            <ul className="cat-sub">
+                                                {main.subCategories.length === 0 ? (
+                                                    <li className="cat-empty">No products available</li>
+                                                ) : (
+                                                    main.subCategories.map((sub) => (
+                                                        <li key={sub._id}>
+                                                            <NavLink
+                                                                to={categoryPath(main.name, sub.name)}
+                                                                className="cat-link"
+                                                                onClick={() => setDropdownOpen(false)}
+                                                            >
+                                                                <span>{sub.displayName}</span>
+                                                                <small>{sub.productCount}</small>
+                                                            </NavLink>
+                                                        </li>
+                                                    ))
+                                                )}
+                                            </ul>
+                                        )}
+                                    </li>
+                                ))}
                             </ul>
                         </li>
 
@@ -243,7 +286,7 @@ const Navbar = () => {
                         <FiUser onClick={() => handleProtectedNavigation("/profile")} />
                     </div>
 
-                    {/* HAMBURGER — uiverse animation */}
+                    {/* HAMBURGER */}
                     <button
                         ref={hamburgerRef}
                         className={`menu__icon navbar-hamburger ${menuOpen ? "is-open" : ""}`}
@@ -289,16 +332,39 @@ const Navbar = () => {
                     <li className="mobile-submenu">
                         <div className="mobile-submenu-title">Products</div>
                         <ul className="mobile-submenu-links">
-                            <li>
-                                <NavLink to="/drinkware" onClick={() => setMenuOpen(false)}>
-                                    Drinkware
-                                </NavLink>
-                            </li>
-                            <li>
-                                <NavLink to="/kitchenware" onClick={() => setMenuOpen(false)}>
-                                    Kitchenware
-                                </NavLink>
-                            </li>
+                            {menuMessage && <li className="cat-empty">{menuMessage}</li>}
+
+                            {categories.map((main) => (
+                                <li key={main._id}>
+                                    <button
+                                        type="button"
+                                        className={`cat-mobile-main ${mobileMain === main._id ? "open" : ""}`}
+                                        onClick={() => setMobileMain(mobileMain === main._id ? null : main._id)}
+                                    >
+                                        <span>{main.displayName}</span>
+                                        <FiChevronDown />
+                                    </button>
+
+                                    {mobileMain === main._id && (
+                                        <ul className="cat-mobile-sub">
+                                            {main.subCategories.length === 0 ? (
+                                                <li className="cat-empty">No products available</li>
+                                            ) : (
+                                                main.subCategories.map((sub) => (
+                                                    <li key={sub._id}>
+                                                        <NavLink
+                                                            to={categoryPath(main.name, sub.name)}
+                                                            onClick={() => setMenuOpen(false)}
+                                                        >
+                                                            {sub.displayName}
+                                                        </NavLink>
+                                                    </li>
+                                                ))
+                                            )}
+                                        </ul>
+                                    )}
+                                </li>
+                            ))}
                         </ul>
                     </li>
 
