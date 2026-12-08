@@ -229,8 +229,76 @@ const sendOrderStatusUpdateEmail = async (order, userEmail, userName, newStatus)
     }
 };
 
+// ─── CANCELLATION EMAILS ───
+const buildCancellationHtml = (order, title, intro) => {
+    const itemsList = order.items.map(item => `
+        <tr>
+            <td style="padding: 8px; border-bottom: 1px solid #eee;">${item.productName} (${item.designName})</td>
+            <td style="padding: 8px; border-bottom: 1px solid #eee; text-align: center;">${item.quantity}</td>
+            <td style="padding: 8px; border-bottom: 1px solid #eee; text-align: right;">₹${(item.sellingPrice * item.quantity).toFixed(2)}</td>
+        </tr>
+    `).join('');
+
+    return `
+        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e0e0e0; border-radius: 10px;">
+            <h2 style="color: #e53935; text-align: center;">${title}</h2>
+            <hr style="border: none; border-top: 1px solid #e0e0e0;">
+            ${intro}
+            <p><strong>Order ID:</strong> ${order.orderId}</p>
+            <p><strong>Order Date:</strong> ${new Date(order.orderDate).toLocaleDateString()}</p>
+            <table style="width: 100%; border-collapse: collapse;">
+                <thead>
+                    <tr style="background: #f5f5f5;">
+                        <th style="padding: 8px; text-align: left;">Product</th>
+                        <th style="padding: 8px; text-align: center;">Qty</th>
+                        <th style="padding: 8px; text-align: right;">Total</th>
+                    </tr>
+                </thead>
+                <tbody>${itemsList}</tbody>
+            </table>
+            <h3 style="text-align: right;">Order Total: ₹${order.total.toFixed(2)}</h3>
+            <hr style="border: none; border-top: 1px solid #e0e0e0;">
+            <p style="font-size: 12px; color: #888; text-align: center;">Glam Artistry</p>
+        </div>
+    `;
+};
+
+const sendOrderCancelledToUser = async (order, userEmail, userName, cancelledBy) => {
+    try {
+        const reason = cancelledBy === "user"
+            ? "Your order has been cancelled as you requested."
+            : "Your order has been cancelled by our team. Please contact us if you have any questions.";
+
+        const html = buildCancellationHtml(order, "Order Cancelled", `<p>Dear ${userName},</p><p>${reason}</p>`);
+
+        await sendEmail(userEmail, `Order Cancelled - ${order.orderId}`, html);
+        console.log(`Cancellation email sent to ${userEmail} for order ${order.orderId}`);
+    } catch (error) {
+        console.error("Failed to send cancellation email to user:", error);
+    }
+};
+
+const sendOrderCancelledToAdmin = async (order) => {
+    try {
+        const intro = `
+            <p>A customer has cancelled this order. Please do not pack or ship it.</p>
+            <p><strong>Customer:</strong> ${order.shippingAddress.fullName}<br>
+            <strong>Phone:</strong> ${order.shippingAddress.phone}</p>
+        `;
+
+        const html = buildCancellationHtml(order, "Order Cancelled by Customer", intro);
+
+        await sendEmail(process.env.ADMIN_EMAIL, `Order Cancelled - ${order.orderId}`, html);
+        console.log(`Admin cancellation alert sent for order ${order.orderId}`);
+    } catch (error) {
+        console.error("Failed to send cancellation alert to admin:", error);
+    }
+};
+
 module.exports = {
     sendOrderConfirmationToUser,
     sendOrderNotificationToAdmin,
     sendOrderStatusUpdateEmail,
+    sendOrderCancelledToUser,
+    sendOrderCancelledToAdmin,
 };

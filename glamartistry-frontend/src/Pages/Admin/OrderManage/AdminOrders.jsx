@@ -49,17 +49,20 @@ const AdminOrders = () => {
     const fetchOrders = async () => {
         setLoading(true);
         try {
-            let url = `${import.meta.env.VITE_API_URL}/orders/admin/all?page=${currentPage}&limit=10`;
-            if (statusFilter !== "all") {
-                url += `&status=${statusFilter}`;
+            // Cancelled orders are stored separately and have their own API
+            const endpoint = statusFilter === "cancelled" ? "cancelled" : "all";
+            const params = new URLSearchParams({ page: currentPage, limit: 10 });
+            if (statusFilter !== "all" && statusFilter !== "cancelled") {
+                params.set("status", statusFilter);
             }
             if (searchTerm) {
-                url += `&search=${searchTerm}`;
+                params.set("search", searchTerm);
             }
 
-            const response = await fetch(url, {
-                credentials: "include",
-            });
+            const response = await fetch(
+                `${import.meta.env.VITE_API_URL}/orders/admin/${endpoint}?${params}`,
+                { credentials: "include" }
+            );
             const data = await response.json();
 
             if (data.success) {
@@ -119,7 +122,8 @@ const AdminOrders = () => {
                 fetchOrders();
                 fetchStats();
                 if (selectedOrder && selectedOrder.orderId === orderId) {
-                    setSelectedOrder(data.data);
+                    // Keep the customer name and email already loaded
+                    setSelectedOrder({ ...data.data, userId: selectedOrder.userId });
                 }
             } else {
                 toast.error(data.message || "Failed to update status");
@@ -150,11 +154,10 @@ const AdminOrders = () => {
 
             if (data.success) {
                 toast.success("Order cancelled successfully");
+                setShowDetailModal(false);
+                setSelectedOrder(null);
                 fetchOrders();
                 fetchStats();
-                if (selectedOrder && selectedOrder.orderId === orderToCancel) {
-                    setSelectedOrder(data.data);
-                }
             } else {
                 toast.error(data.message || "Failed to cancel order");
             }
@@ -268,12 +271,21 @@ const AdminOrders = () => {
                         type="text"
                         placeholder="Search by Order ID or Customer..."
                         value={searchTerm}
-                        onChange={(e) => setSearchTerm(e.target.value)}
+                        onChange={(e) => {
+                            setSearchTerm(e.target.value);
+                            setCurrentPage(1);
+                        }}
                     />
                 </div>
                 <div className="ao__filter-box">
                     <FiFilter />
-                    <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+                    <select
+                        value={statusFilter}
+                        onChange={(e) => {
+                            setStatusFilter(e.target.value);
+                            setCurrentPage(1);
+                        }}
+                    >
                         {statusOptions.map((opt) => (
                             <option key={opt.value} value={opt.value}>
                                 {opt.label}
@@ -354,7 +366,6 @@ const AdminOrders = () => {
                                                         <option value="processing">Processing</option>
                                                         <option value="shipped">Shipped</option>
                                                         <option value="delivered">Delivered</option>
-                                                        {/* CANCEL option removed from dropdown */}
                                                     </select>
                                                 )}
                                             </div>
@@ -543,7 +554,6 @@ const AdminOrders = () => {
                                         <option value="processing">Processing</option>
                                         <option value="shipped">Shipped</option>
                                         <option value="delivered">Delivered</option>
-                                        {/* CANCEL option removed from dropdown */}
                                     </select>
                                     {/* Cancel Order Button - Only for non-shipped, non-delivered, non-cancelled orders */}
                                     {canShowCancelButton(selectedOrder.orderStatus) && (

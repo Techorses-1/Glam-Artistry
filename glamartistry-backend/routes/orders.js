@@ -11,6 +11,8 @@ const {
     sendOrderConfirmationToUser,
     sendOrderNotificationToAdmin,
     sendOrderStatusUpdateEmail,
+    sendOrderCancelledToUser,
+    sendOrderCancelledToAdmin,
 } = require("../utils/orderEmail");
 
 // Helper: deduct stock
@@ -120,6 +122,23 @@ const archiveCancelledOrder = async (order, changedBy, cancelReason = "") => {
 
     await archiveDoc.save();
     await Order.deleteOne({ _id: order._id });
+};
+
+// Helper: send cancellation emails without failing the request
+const notifyCancellation = async (order, cancelledBy) => {
+    try {
+        const User = require("../models/User");
+        const user = await User.findById(order.userId);
+
+        if (user?.email) {
+            await sendOrderCancelledToUser(order, user.email, user.name, cancelledBy);
+        }
+        if (cancelledBy === "user") {
+            await sendOrderCancelledToAdmin(order);
+        }
+    } catch (error) {
+        console.error("Cancellation email error:", error);
+    }
 };
 
 // ========== CREATE ORDER ==========
@@ -266,12 +285,7 @@ router.put("/cancel/:orderId", authUser, async (req, res) => {
 
         await restoreStock(order.items, order.orderId, req.user.email || "user");
         await archiveCancelledOrder(order, req.user.email || "user", "Cancelled by user");
-
-        const User = require("../models/User");
-        const user = await User.findById(req.user.id);
-        if (user?.email) {
-            console.log(`Cancellation logged for ${user.email} for order ${order.orderId}`);
-        }
+        await notifyCancellation(order, "user");
 
         res.json({
             success: true,
@@ -416,6 +430,7 @@ router.put("/admin/cancel/:orderId", authAdmin, async (req, res) => {
 
         await restoreStock(order.items, order.orderId, "admin");
         await archiveCancelledOrder(order, req.admin?.email || "admin", "Cancelled by admin");
+        await notifyCancellation(order, "admin");
 
         res.json({
             success: true,

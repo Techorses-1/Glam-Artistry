@@ -3,142 +3,94 @@ import { Swiper, SwiperSlide } from "swiper/react";
 import { Navigation, A11y } from "swiper/modules";
 import "swiper/css";
 import "swiper/css/navigation";
-import { FiChevronLeft, FiChevronRight, FiHeart } from "react-icons/fi";
+import { FiChevronLeft, FiChevronRight, FiHeart, FiArrowUpRight } from "react-icons/fi";
 import { motion } from "framer-motion";
 import { toast } from "react-toastify";
 import { useNavigate } from "react-router-dom";
 import "./RelatedProducts.scss";
 
-const RelatedProductCard = ({ item, index, isInWishlist, onWishlistClick }) => {
+// Format category name for display
+const formatCategory = (str) => {
+    if (!str) return "Glam Artistry";
+    return str.split(" ").map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
+};
+
+// Get the cheapest variation (lowest selling price)
+const getCheapestVariation = (product) => {
+    if (!product.variations || product.variations.length === 0) return null;
+    return product.variations.reduce(
+        (min, current) => (current.sellingPrice < min.sellingPrice ? current : min),
+        product.variations[0]
+    );
+};
+
+const RelatedProductCard = ({ item, index, wished, onWishlistClick }) => {
     const navigate = useNavigate();
 
-    const handleCardClick = () => {
-        navigate(`/product/${item.slug || item.productId}`);
-    };
-
-    const cardVariants = {
-        hidden: { opacity: 0, y: 30 },
-        visible: {
-            opacity: 1,
-            y: 0,
-            transition: {
-                duration: 0.5,
-                delay: index * 0.05,
-                ease: [0.25, 0.46, 0.45, 0.94]
-            }
-        },
-        hover: {
-            y: -6,
-            transition: {
-                duration: 0.3,
-                ease: "easeOut"
-            }
-        }
-    };
-
-    const imageVariants = {
-        hover: {
-            scale: 1.08,
-            transition: {
-                duration: 0.5,
-                ease: "easeOut"
-            }
-        }
-    };
-
-    const wishlistVariants = {
-        hover: {
-            scale: 1.15,
-            transition: {
-                duration: 0.2
-            }
-        },
-        tap: {
-            scale: 0.9
-        }
-    };
-
-    // Format category name for display
-    const formatCategory = (str) => {
-        if (!str) return "Glam Artistry";
-        return str.split(' ').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
-    };
-
-    // Get the cheapest variation
-    const getCheapestVariation = () => {
-        if (!item.variations || item.variations.length === 0) {
-            return {
-                sellingPrice: item.minPrice || 0,
-                originalPrice: item.originalPrice || 0,
-                variationId: null,
-                designName: null
-            };
-        }
-
-        const cheapest = item.variations.reduce((min, current) => {
-            return (current.sellingPrice < min.sellingPrice) ? current : min;
-        }, item.variations[0]);
-
-        return {
-            sellingPrice: cheapest.sellingPrice,
-            originalPrice: cheapest.originalPrice,
-            variationId: cheapest.variationId,
-            designName: cheapest.designName
-        };
-    };
-
-    const { sellingPrice, originalPrice, variationId, designName } = getCheapestVariation();
-    const hasDiscount = originalPrice && originalPrice > sellingPrice;
-
-    // Check if this product's cheapest variation is in wishlist
-    const isInWishlistState = isInWishlist && variationId && isInWishlist(variationId);
+    const cheapest = getCheapestVariation(item);
+    const sellingPrice = cheapest?.sellingPrice ?? item.minPrice ?? 0;
+    const originalPrice = cheapest?.originalPrice ?? item.originalPrice ?? 0;
+    const discount = originalPrice > sellingPrice
+        ? Math.round(((originalPrice - sellingPrice) / originalPrice) * 100)
+        : 0;
+    const secondImage = cheapest?.images?.[0];
 
     const handleWishlistClick = (e) => {
         e.stopPropagation();
-        if (onWishlistClick && variationId) {
-            onWishlistClick(item.productId, variationId, designName, item.name);
-        }
+        onWishlistClick(item.productId, cheapest.variationId, cheapest.designName, item.name);
     };
 
     return (
         <motion.div
             className="rp-card"
-            variants={cardVariants}
-            initial="hidden"
-            animate="visible"
-            whileHover="hover"
-            onClick={handleCardClick}
-            style={{ cursor: "pointer" }}
+            initial={{ opacity: 0, y: 30 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5, delay: index * 0.08, ease: [0.25, 0.46, 0.45, 0.94] }}
+            onClick={() => navigate(`/product/${item.slug || item.productId}`)}
         >
-            <motion.div className="rp-card__image-wrap">
-                <motion.img
+            <div className={`rp-card__image-wrap ${secondImage ? "has-alt" : ""}`}>
+                <img
+                    className="rp-card__img"
                     src={item.thumbnail}
                     alt={item.name}
-                    variants={imageVariants}
-                    whileHover="hover"
                     onError={(e) => {
+                        e.target.onerror = null;
                         e.target.src = "https://via.placeholder.com/300x300?text=No+Image";
                     }}
                 />
-                <motion.div
-                    className={`rp-card__wishlist ${isInWishlistState ? "active" : ""}`}
-                    variants={wishlistVariants}
-                    whileHover="hover"
-                    whileTap="tap"
-                    onClick={handleWishlistClick}
-                >
-                    <FiHeart />
-                </motion.div>
-            </motion.div>
+                {secondImage && (
+                    <img className="rp-card__img rp-card__img--alt" src={secondImage} alt="" loading="lazy" />
+                )}
+
+                {discount > 0 && <span className="rp-card__badge">{discount}% OFF</span>}
+
+                {cheapest && (
+                    <motion.button
+                        type="button"
+                        className={`rp-card__wishlist ${wished ? "active" : ""}`}
+                        aria-label="Toggle wishlist"
+                        whileHover={{ scale: 1.15 }}
+                        whileTap={{ scale: 0.9 }}
+                        onClick={handleWishlistClick}
+                    >
+                        <FiHeart />
+                    </motion.button>
+                )}
+
+                <span className="rp-card__view">
+                    View Product <FiArrowUpRight />
+                </span>
+            </div>
+
             <div className="rp-card__info">
-                <motion.p className="rp-card__name">{item.name}</motion.p>
+                <p className="rp-card__name">{item.name}</p>
                 <p className="rp-card__category">{formatCategory(item.subCategory)}</p>
-                <motion.div className="rp-card__pricing">
+                <div className="rp-card__pricing">
                     <span className="rp-card__price">₹{sellingPrice.toFixed(2)}</span>
-                    {hasDiscount && (
+                    {discount > 0 && (
                         <span className="rp-card__old-price">₹{originalPrice.toFixed(2)}</span>
                     )}
-                </motion.div>
+                </div>
                 {item.variations?.length > 1 && (
                     <p className="rp-card__variations-count">
                         +{item.variations.length - 1} more designs
@@ -166,8 +118,7 @@ const RelatedProducts = ({ currentProductId, mainCategory, subCategory }) => {
             if (data.success && data.data) {
                 const map = {};
                 data.data.forEach(item => {
-                    const key = `${item.productId}-${item.variationId}`;
-                    map[key] = true;
+                    map[`${item.productId}-${item.variationId}`] = true;
                 });
                 setWishlistMap(map);
             }
@@ -176,61 +127,32 @@ const RelatedProducts = ({ currentProductId, mainCategory, subCategory }) => {
         }
     };
 
-    // Fetch related products
+    // Fetch related products: same sub category, then same main category, then any
     const fetchRelatedProducts = async () => {
         setLoading(true);
         try {
-            let relatedProducts = [];
+            const related = [];
 
-            // Step 1: Get products with same mainCategory + same subCategory
-            const sameSubResponse = await fetch(
-                `${import.meta.env.VITE_API_URL}/products/get-all?mainCategory=${mainCategory}&subCategory=${subCategory}&limit=10`,
-                { credentials: "include" }
-            );
-            const sameSubData = await sameSubResponse.json();
-
-            if (sameSubData.success) {
-                let filtered = sameSubData.data.filter(p => p.productId !== currentProductId);
-                relatedProducts.push(...filtered);
-            }
-
-            // Step 2: If less than 4, get products from same mainCategory (different subCategory)
-            if (relatedProducts.length < 4) {
-                const sameMainResponse = await fetch(
-                    `${import.meta.env.VITE_API_URL}/products/get-all?mainCategory=${mainCategory}&limit=10`,
+            const addProducts = async (filters) => {
+                const query = new URLSearchParams({ ...filters, limit: 10 });
+                const response = await fetch(
+                    `${import.meta.env.VITE_API_URL}/products/get-all?${query}`,
                     { credentials: "include" }
                 );
-                const sameMainData = await sameMainResponse.json();
+                const data = await response.json();
+                if (!data.success) return;
 
-                if (sameMainData.success) {
-                    const filtered = sameMainData.data.filter(p =>
-                        p.productId !== currentProductId &&
-                        p.subCategory !== subCategory &&
-                        !relatedProducts.some(rp => rp.productId === p.productId)
-                    );
-                    relatedProducts.push(...filtered);
-                }
-            }
+                related.push(...data.data.filter((p) =>
+                    p.productId !== currentProductId &&
+                    !related.some((r) => r.productId === p.productId)
+                ));
+            };
 
-            // Step 3: If still less than 4, get any products (fallback)
-            if (relatedProducts.length < 4) {
-                const anyProductsResponse = await fetch(
-                    `${import.meta.env.VITE_API_URL}/products/get-all?limit=10`,
-                    { credentials: "include" }
-                );
-                const anyProductsData = await anyProductsResponse.json();
+            await addProducts({ mainCategory, ...(subCategory && { subCategory }) });
+            if (related.length < 4) await addProducts({ mainCategory });
+            if (related.length < 4) await addProducts({});
 
-                if (anyProductsData.success) {
-                    const filtered = anyProductsData.data.filter(p =>
-                        p.productId !== currentProductId &&
-                        !relatedProducts.some(rp => rp.productId === p.productId)
-                    );
-                    relatedProducts.push(...filtered);
-                }
-            }
-
-            // Limit to 4 products
-            setProducts(relatedProducts.slice(0, 4));
+            setProducts(related.slice(0, 4));
         } catch (error) {
             console.error("Failed to fetch related products:", error);
             toast.error("Failed to load related products");
@@ -245,12 +167,6 @@ const RelatedProducts = ({ currentProductId, mainCategory, subCategory }) => {
             fetchWishlist();
         }
     }, [mainCategory, subCategory, currentProductId]);
-
-    // Check if specific product variation is in wishlist
-    const checkWishlistStatus = (productId, variationId) => {
-        const key = `${productId}-${variationId}`;
-        return wishlistMap[key] || false;
-    };
 
     // Handle add/remove from wishlist
     const handleWishlistClick = async (productId, variationId, designName, productName) => {
@@ -268,9 +184,8 @@ const RelatedProducts = ({ currentProductId, mainCategory, subCategory }) => {
             }
 
             const key = `${productId}-${variationId}`;
-            const isCurrentlyInWishlist = checkWishlistStatus(productId, variationId);
 
-            if (isCurrentlyInWishlist) {
+            if (wishlistMap[key]) {
                 const removeResponse = await fetch(
                     `${import.meta.env.VITE_API_URL}/wishlist/remove/${productId}/${variationId}`,
                     { method: "DELETE", credentials: "include" }
@@ -279,9 +194,7 @@ const RelatedProducts = ({ currentProductId, mainCategory, subCategory }) => {
 
                 if (removeData.success) {
                     toast.success(`${productName} (${designName}) removed from wishlist`);
-                    const newMap = { ...wishlistMap };
-                    delete newMap[key];
-                    setWishlistMap(newMap);
+                    setWishlistMap((prev) => ({ ...prev, [key]: false }));
                 } else {
                     toast.error(removeData.message || "Failed to remove from wishlist");
                 }
@@ -296,7 +209,7 @@ const RelatedProducts = ({ currentProductId, mainCategory, subCategory }) => {
 
                 if (addData.success) {
                     toast.success(`${productName} (${designName}) added to wishlist`);
-                    setWishlistMap({ ...wishlistMap, [key]: true });
+                    setWishlistMap((prev) => ({ ...prev, [key]: true }));
                 } else if (addData.message === "Item already in wishlist") {
                     toast.info("Item already in wishlist");
                 } else {
@@ -309,29 +222,55 @@ const RelatedProducts = ({ currentProductId, mainCategory, subCategory }) => {
         }
     };
 
-    // Get cheapest variation details
-    const getCheapestVariationDetails = (product) => {
-        if (!product.variations || product.variations.length === 0) {
-            return null;
-        }
-        const cheapest = product.variations.reduce((min, current) => {
-            return (current.sellingPrice < min.sellingPrice) ? current : min;
-        }, product.variations[0]);
-        return {
-            variationId: cheapest.variationId,
-            designName: cheapest.designName
-        };
-    };
+    const renderCard = (item, index) => (
+        <RelatedProductCard
+            item={item}
+            index={index}
+            wished={Boolean(wishlistMap[`${item.productId}-${getCheapestVariation(item)?.variationId}`])}
+            onWishlistClick={handleWishlistClick}
+        />
+    );
 
-    const containerVariants = {
-        hidden: { opacity: 0 },
-        visible: {
-            opacity: 1,
-            transition: {
-                staggerChildren: 0.05,
-                delayChildren: 0.1
-            }
+    // A slider when there are more products than fit, otherwise a centred row
+    const renderSlider = (perView, name) => {
+        if (products.length <= perView) {
+            return (
+                <div className="rp-grid-fallback">
+                    {products.map((item, index) => (
+                        <React.Fragment key={item.productId}>{renderCard(item, index)}</React.Fragment>
+                    ))}
+                </div>
+            );
         }
+
+        return (
+            <div className="rp-slider-wrap">
+                <Swiper
+                    modules={[Navigation, A11y]}
+                    slidesPerView={perView}
+                    spaceBetween={perView > 1 ? 20 : 16}
+                    speed={600}
+                    loop={true}
+                    loopAdditionalSlides={2}
+                    navigation={{
+                        prevEl: `.rp-${name}-prev`,
+                        nextEl: `.rp-${name}-next`,
+                    }}
+                >
+                    {products.map((item, index) => (
+                        <SwiperSlide key={item.productId}>{renderCard(item, index)}</SwiperSlide>
+                    ))}
+                </Swiper>
+                <div className="rp-arrows">
+                    <button type="button" className={`rp-arrow rp-${name}-prev`} aria-label="Previous">
+                        <FiChevronLeft />
+                    </button>
+                    <button type="button" className={`rp-arrow rp-${name}-next`} aria-label="Next">
+                        <FiChevronRight />
+                    </button>
+                </div>
+            </div>
+        );
     };
 
     // Don't show if no products
@@ -354,154 +293,17 @@ const RelatedProducts = ({ currentProductId, mainCategory, subCategory }) => {
                     </div>
                 ) : (
                     <>
-                        {/* DESKTOP GRID (4 columns) */}
                         <div className="rp-desktop-view">
-                            <motion.div
-                                className="rp-desktop-grid"
-                                variants={containerVariants}
-                                initial="hidden"
-                                animate="visible"
-                            >
-                                {products.map((item, index) => {
-                                    const cheapestVar = getCheapestVariationDetails(item);
-                                    return (
-                                        <RelatedProductCard
-                                            key={item.productId}
-                                            item={item}
-                                            index={index}
-                                            isInWishlist={(variationId) => cheapestVar ? checkWishlistStatus(item.productId, cheapestVar.variationId) : false}
-                                            onWishlistClick={(productId, variationId, designName, productName) =>
-                                                handleWishlistClick(productId, variationId, designName, productName)
-                                            }
-                                        />
-                                    );
-                                })}
-                            </motion.div>
-                        </div>
-
-                        {/* TABLET SLIDER (2 slides, infinite loop) */}
-                        <div className="rp-tablet-view">
-                            <div className="rp-slider-wrap">
-                                {products.length > 2 ? (
-                                    <Swiper
-                                        modules={[Navigation, A11y]}
-                                        slidesPerView={2}
-                                        spaceBetween={20}
-                                        loop={true}
-                                        loopAdditionalSlides={2}
-                                        navigation={{
-                                            prevEl: ".rp-tablet-prev",
-                                            nextEl: ".rp-tablet-next",
-                                        }}
-                                    >
-                                        {products.map((item, index) => {
-                                            const cheapestVar = getCheapestVariationDetails(item);
-                                            return (
-                                                <SwiperSlide key={item.productId}>
-                                                    <RelatedProductCard
-                                                        item={item}
-                                                        index={index}
-                                                        isInWishlist={(variationId) => cheapestVar ? checkWishlistStatus(item.productId, cheapestVar.variationId) : false}
-                                                        onWishlistClick={(productId, variationId, designName, productName) =>
-                                                            handleWishlistClick(productId, variationId, designName, productName)
-                                                        }
-                                                    />
-                                                </SwiperSlide>
-                                            );
-                                        })}
-                                    </Swiper>
-                                ) : (
-                                    <div className="rp-grid-fallback">
-                                        {products.map((item, index) => {
-                                            const cheapestVar = getCheapestVariationDetails(item);
-                                            return (
-                                                <RelatedProductCard
-                                                    key={item.productId}
-                                                    item={item}
-                                                    index={index}
-                                                    isInWishlist={(variationId) => cheapestVar ? checkWishlistStatus(item.productId, cheapestVar.variationId) : false}
-                                                    onWishlistClick={(productId, variationId, designName, productName) =>
-                                                        handleWishlistClick(productId, variationId, designName, productName)
-                                                    }
-                                                />
-                                            );
-                                        })}
-                                    </div>
-                                )}
-                                {products.length > 2 && (
-                                    <div className="rp-arrows">
-                                        <button className="rp-arrow rp-tablet-prev">
-                                            <FiChevronLeft />
-                                        </button>
-                                        <button className="rp-arrow rp-tablet-next">
-                                            <FiChevronRight />
-                                        </button>
-                                    </div>
-                                )}
+                            <div className="rp-desktop-grid">
+                                {products.map((item, index) => (
+                                    <React.Fragment key={item.productId}>{renderCard(item, index)}</React.Fragment>
+                                ))}
                             </div>
                         </div>
 
-                        {/* MOBILE SLIDER (1 slide, infinite loop) */}
-                        <div className="rp-mobile-view">
-                            <div className="rp-slider-wrap">
-                                {products.length > 1 ? (
-                                    <Swiper
-                                        modules={[Navigation, A11y]}
-                                        slidesPerView={1}
-                                        spaceBetween={16}
-                                        loop={true}
-                                        loopAdditionalSlides={2}
-                                        navigation={{
-                                            prevEl: ".rp-mobile-prev",
-                                            nextEl: ".rp-mobile-next",
-                                        }}
-                                    >
-                                        {products.map((item, index) => {
-                                            const cheapestVar = getCheapestVariationDetails(item);
-                                            return (
-                                                <SwiperSlide key={item.productId}>
-                                                    <RelatedProductCard
-                                                        item={item}
-                                                        index={index}
-                                                        isInWishlist={(variationId) => cheapestVar ? checkWishlistStatus(item.productId, cheapestVar.variationId) : false}
-                                                        onWishlistClick={(productId, variationId, designName, productName) =>
-                                                            handleWishlistClick(productId, variationId, designName, productName)
-                                                        }
-                                                    />
-                                                </SwiperSlide>
-                                            );
-                                        })}
-                                    </Swiper>
-                                ) : (
-                                    <div className="rp-grid-fallback">
-                                        {products.map((item, index) => {
-                                            const cheapestVar = getCheapestVariationDetails(item);
-                                            return (
-                                                <RelatedProductCard
-                                                    key={item.productId}
-                                                    item={item}
-                                                    index={index}
-                                                    isInWishlist={(variationId) => cheapestVar ? checkWishlistStatus(item.productId, cheapestVar.variationId) : false}
-                                                    onWishlistClick={(productId, variationId, designName, productName) =>
-                                                        handleWishlistClick(productId, variationId, designName, productName)
-                                                    }
-                                                />
-                                            );
-                                        })}
-                                    </div>
-                                )}
-                                {products.length > 1 && (
-                                    <div className="rp-arrows">
-                                        <button className="rp-arrow rp-mobile-prev">
-                                            <FiChevronLeft />
-                                        </button>
-                                        <button className="rp-arrow rp-mobile-next">
-                                            <FiChevronRight />
-                                        </button>
-                                    </div>
-                                )}
-                            </div>
-                        </div>
+                        <div className="rp-tablet-view">{renderSlider(2, "tablet")}</div>
+
+                        <div className="rp-mobile-view">{renderSlider(1, "mobile")}</div>
                     </>
                 )}
             </div>
