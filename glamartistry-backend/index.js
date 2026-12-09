@@ -11,6 +11,7 @@ const app = express();
 // ================= CORS =================
 const allowedOrigins = [
     "http://localhost:5173",
+    "http://localhost:5174",
     "https://glamartistry.vercel.app",
     "https://8xqpg579-5173.inc1.devtunnels.ms",
     "https://buyglamartistry.com",

@@ -50,6 +50,8 @@ import React from "react";
 import "./CtaBanner.scss";
 import { motion, useInView } from "framer-motion";
 
+import ctadesktop from "../../../assets/home/cta-desktop.jpg";
+
 const CtaBanner = () => {
   const sectionRef = React.useRef(null);
   const isInView = useInView(sectionRef, { once: true, amount: 0.3 });
