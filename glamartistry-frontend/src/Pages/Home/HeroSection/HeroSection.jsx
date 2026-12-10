@@ -1,6 +1,8 @@
 import React from "react";
 import "./HeroSection.scss";
 import { motion, useInView } from "framer-motion";
+import hero from "../../../assets/home/hero/hero.jpg"
+// import hero from "../../../assets/home/hero/new-hero.jpg"
 
 const HeroSection = () => {
   const sectionRef = React.useRef(null);
@@ -28,7 +30,7 @@ const HeroSection = () => {
     <section className="hero-section" ref={sectionRef}>
       {/* BG IMAGE — static, no animation */}
       <img
-        src="https://images.unsplash.com/photo-1600585154340-be6161a56a0c?q=80&w=1600"
+        src={hero}
         alt="hero"
         className="hero-bg"
       />

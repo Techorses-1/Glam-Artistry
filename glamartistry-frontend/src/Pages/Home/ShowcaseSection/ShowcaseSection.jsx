@@ -3,18 +3,25 @@ import "./ShowcaseSection.scss";
 import { Swiper, SwiperSlide } from "swiper/react";
 import { Autoplay } from "swiper/modules";
 import "swiper/css";
-import { FiChevronLeft, FiChevronRight, FiArrowUpRight } from "react-icons/fi";
+import { FiChevronLeft, FiChevronRight } from "react-icons/fi";
 import { motion, useInView } from "framer-motion";
-import { Link } from "react-router-dom";
 
-const MAX_ITEMS = 5;
+import about from "../../../assets/home/about/about.jpg";
+import about1 from "../../../assets/home/about/about1.jpg";
+import about2 from "../../../assets/home/about/about2.jpg";
+
 const DESKTOP_QUERY = "(min-width: 993px)";
 
-// Used when a sub category has no image of its own
-const FALLBACK_IMAGES = [
-    "https://images.unsplash.com/photo-1551024709-8f23befc6f87?q=80&w=1200",
-    "https://images.unsplash.com/photo-1584568694244-14fbdf83bd30?q=80&w=1200",
+const COLLECTIONS = [
+    { id: "christmas", label: "Christmas Collection", image: about2 },
+    { id: "new-year", label: "New Year Collection", image: about1 },
 ];
+
+// Repeated so the mobile loop works smoothly with only 2 items
+const MOBILE_SLIDES = [...COLLECTIONS, ...COLLECTIONS].map((item, i) => ({
+    ...item,
+    key: `${i}-${item.id}`,
+}));
 
 const useIsDesktop = () => {
     const [isDesktop, setIsDesktop] = useState(() => window.matchMedia(DESKTOP_QUERY).matches);
@@ -44,64 +51,20 @@ const bottomVariants = {
     visible: { opacity: 1, y: 0, transition: { duration: 0.6, ease: [0.25, 0.46, 0.45, 0.94] } }
 };
 
+const Card = ({ item }) => (
+    <div className="showcase-card">
+        <div className="card-image-wrapper">
+            <img src={item.image} alt={item.label} loading="lazy" />
+        </div>
+        <div className="showcase-label">{item.label}</div>
+    </div>
+);
+
 const ShowcaseSection = () => {
     const sectionRef = useRef(null);
     const swiperRef = useRef(null);
     const isInView = useInView(sectionRef, { once: true, amount: 0.2 });
     const isDesktop = useIsDesktop();
-    const [items, setItems] = useState([]);
-    const [loading, setLoading] = useState(true);
-
-    // Top sub categories by product count
-    useEffect(() => {
-        const fetchSubCategories = async () => {
-            try {
-                const response = await fetch(`${import.meta.env.VITE_API_URL}/categories/menu`);
-                const data = await response.json();
-                if (!data.success) throw new Error(data.message);
-
-                const top = data.data
-                    .flatMap((main) =>
-                        main.subCategories.map((sub) => ({
-                            path: `/category/${encodeURIComponent(main.name)}/${encodeURIComponent(sub.name)}`,
-                            label: sub.displayName,
-                            mainLabel: main.displayName,
-                            image: sub.image,
-                            count: sub.productCount,
-                        }))
-                    )
-                    .sort((a, b) => b.count - a.count)
-                    .slice(0, MAX_ITEMS)
-                    .map((item, index) => {
-                        const fallback = FALLBACK_IMAGES[index % FALLBACK_IMAGES.length];
-                        return { ...item, fallback, image: item.image || fallback };
-                    });
-
-                // Show the main category name when two sub categories share a name
-                setItems(
-                    top.map((item) =>
-                        top.filter((t) => t.label === item.label).length > 1
-                            ? { ...item, label: `${item.label} (${item.mainLabel})` }
-                            : item
-                    )
-                );
-            } catch (error) {
-                console.error("[Showcase] Failed to fetch sub categories:", error);
-            } finally {
-                setLoading(false);
-            }
-        };
-        fetchSubCategories();
-    }, []);
-
-    const perView = isDesktop ? 2 : 1;
-    const canSlide = items.length > perView;
-
-    // A smooth loop needs enough slides, so short lists are repeated
-    const copies = canSlide ? Math.ceil(6 / items.length) : 1;
-    const slides = Array.from({ length: copies }, (_, copy) =>
-        items.map((item) => ({ ...item, key: `${copy}-${item.path}` }))
-    ).flat();
 
     return (
         <section ref={sectionRef} className="showcase-section">
@@ -116,11 +79,7 @@ const ShowcaseSection = () => {
                         whileHover={{ scale: 1.02 }}
                         transition={{ duration: 0.4 }}
                     >
-                        <img
-                            src="https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?q=80&w=1200"
-                            alt="mugs"
-                            loading="lazy"
-                        />
+                        <img src={about} alt="mugs" loading="lazy" />
                     </motion.div>
                     <motion.div
                         className="showcase-content"
@@ -139,82 +98,61 @@ const ShowcaseSection = () => {
             </div>
 
             {/* BOTTOM */}
-            {(loading || items.length > 0) && (
-                <motion.div
-                    className="showcase-bottom"
-                    variants={bottomVariants}
-                    initial="hidden"
-                    animate={isInView ? "visible" : "hidden"}
-                >
-                    {loading ? (
-                        <div className="showcase-loading">
-                            <div />
-                            <div />
-                        </div>
-                    ) : (
-                        <div className="showcase-slider">
-                            <Swiper
-                                key={`${perView}-${slides.length}`}
-                                modules={[Autoplay]}
-                                slidesPerView={perView}
-                                slidesPerGroup={1}
-                                spaceBetween={16}
-                                speed={800}
-                                loop={canSlide}
-                                centerInsufficientSlides
-                                autoplay={canSlide && {
-                                    delay: 5000,
-                                    disableOnInteraction: false,
-                                    pauseOnMouseEnter: true,
-                                }}
-                                onSwiper={(swiper) => { swiperRef.current = swiper; }}
-                            >
-                                {slides.map((item) => (
-                                    <SwiperSlide key={item.key}>
-                                        <Link to={item.path} className="showcase-card">
-                                            <div className="card-image-wrapper">
-                                                <img
-                                                    src={item.image}
-                                                    alt={item.label}
-                                                    onError={(e) => {
-                                                        e.target.onerror = null;
-                                                        e.target.src = item.fallback;
-                                                    }}
-                                                />
-                                            </div>
-                                            <div className="showcase-label">
-                                                {item.label}
-                                                <FiArrowUpRight />
-                                            </div>
-                                        </Link>
-                                    </SwiperSlide>
-                                ))}
-                            </Swiper>
+            <motion.div
+                className="showcase-bottom"
+                variants={bottomVariants}
+                initial="hidden"
+                animate={isInView ? "visible" : "hidden"}
+            >
+                {isDesktop ? (
+                    /* Desktop: 2 static images */
+                    <div className="showcase-grid">
+                        {COLLECTIONS.map((item) => (
+                            <Card key={item.id} item={item} />
+                        ))}
+                    </div>
+                ) : (
+                    /* Mobile: slider */
+                    <div className="showcase-slider">
+                        <Swiper
+                            modules={[Autoplay]}
+                            slidesPerView={1}
+                            spaceBetween={16}
+                            speed={800}
+                            loop
+                            autoplay={{
+                                delay: 5000,
+                                disableOnInteraction: false,
+                                pauseOnMouseEnter: true,
+                            }}
+                            onSwiper={(swiper) => { swiperRef.current = swiper; }}
+                        >
+                            {MOBILE_SLIDES.map((item) => (
+                                <SwiperSlide key={item.key}>
+                                    <Card item={item} />
+                                </SwiperSlide>
+                            ))}
+                        </Swiper>
 
-                            {canSlide && (
-                                <>
-                                    <button
-                                        type="button"
-                                        className="showcase-prev"
-                                        aria-label="Previous"
-                                        onClick={() => swiperRef.current?.slidePrev()}
-                                    >
-                                        <FiChevronLeft />
-                                    </button>
-                                    <button
-                                        type="button"
-                                        className="showcase-next"
-                                        aria-label="Next"
-                                        onClick={() => swiperRef.current?.slideNext()}
-                                    >
-                                        <FiChevronRight />
-                                    </button>
-                                </>
-                            )}
-                        </div>
-                    )}
-                </motion.div>
-            )}
+                        <button
+                            type="button"
+                            className="showcase-prev"
+                            aria-label="Previous"
+                            onClick={() => swiperRef.current?.slidePrev()}
+                        >
+                            <FiChevronLeft />
+                        </button>
+                        <button
+                            type="button"
+                            className="showcase-next"
+                            aria-label="Next"
+                            onClick={() => swiperRef.current?.slideNext()}
+                        >
+                            <FiChevronRight />
+                        </button>
+                    </div>
+                )}
+            </motion.div>
         </section>
     );
 };
