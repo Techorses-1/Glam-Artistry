@@ -20,11 +20,11 @@ const companyLinks = [
 ];
 
 const contactLinks = [
-  { href: "tel:+911233456781", label: "+91 1233456781", Icon: FiPhone },
-  { href: "mailto:glamartistry@gmail.com", label: "glamartistry@gmail.com", Icon: FiMail },
+  { href: "tel:+917486008505", label: "+91 7486 008 505", Icon: FiPhone },
+  { href: "mailto:marketing@glamourdecor.in", label: "marketing@glamourdecor.in", Icon: FiMail },
   {
-    href: "https://maps.google.com/?q=41+Luna+Rd+Taluko+Padra+District+Vadodara+391440+Gujarat",
-    label: "Vadodara-391440, Gujarat.",
+    href: "https://www.google.com/maps/search/?api=1&query=41+Luna+Rd+Padra+Vadodara+391440",
+    label: "41, Luna Rd, Taluko: Padra, District: Vadodara, Pincode: 391440, Gujarat.",
     Icon: FiMapPin,
     external: true,
   },

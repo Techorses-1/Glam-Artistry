@@ -21,7 +21,7 @@
     font-family: "Heading", sans-serif;
 }
 
-/* DESKTOP GRID — full width */
+/* DESKTOP GRID */
 .fame-grid {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
@@ -99,7 +99,7 @@
     margin-right: auto;
 }
 
-/* LOGOS MARQUEE OUTER — constrained ~3 logos */
+/* LOGOS MARQUEE OUTER */
 .fame-logos-outer {
     max-width: 500px;
     margin: 0 auto;
@@ -107,7 +107,7 @@
     position: relative;
     padding: 10px 0;
 
-    /* Left fade + shadow effect */
+    /* Left edge shadow */
     &::before {
         content: "";
         position: absolute;
@@ -115,16 +115,12 @@
         top: 0;
         width: 80px;
         height: 100%;
-        // background: linear-gradient(90deg,
-        //         rgba(234, 243, 243, 1) 0%,
-        //         rgba(234, 243, 243, 0.9) 30%,
-        //         rgba(234, 243, 243, 0) 100%);
         z-index: 2;
         pointer-events: none;
-        box-shadow:  -05px 0 15px -1px rgba(0, 0, 0, 0.05);
+        box-shadow: -5px 0 15px -1px rgba(0, 0, 0, 0.05);
     }
 
-    /* Right fade + shadow effect */
+    /* Right edge shadow */
     &::after {
         content: "";
         position: absolute;
@@ -132,18 +128,37 @@
         top: 0;
         width: 80px;
         height: 100%;
-        // background: linear-gradient(90deg,
-        //         rgba(234, 243, 243, 0.451) 0%,
-        //         rgba(234, 243, 243, 0.358) 70%,
-        //         rgba(234, 243, 243, 0.427) 100%);
-        // z-index: 2;
         z-index: 2;
         pointer-events: none;
         box-shadow: 10px 0 15px -5px rgba(255, 255, 255, 0.15);
     }
 }
 
-/* LOGO BOX - REMOVE ALL SHADOWS */
+/* LOGOS INNER TRACK
+   The gap is applied as margin-right on each item (not flex gap),
+   so one full set of logos is exactly 100 / COPIES percent of the track. */
+.fame-logos-inner {
+    display: flex;
+    width: max-content;
+    animation: fame-logos-scroll 12s linear infinite;
+    will-change: transform;
+}
+
+/* LOGO ITEM */
+.fame-logo-item {
+    flex-shrink: 0;
+    width: 90px;
+    height: 90px;
+    margin-right: 24px;
+    cursor: pointer;
+
+    @media (max-width: 768px) {
+        width: 70px;
+        height: 70px;
+    }
+}
+
+/* LOGO BOX */
 .fame-logo-box {
     width: 100%;
     height: 100%;
@@ -152,7 +167,6 @@
     align-items: center;
     justify-content: center;
     box-shadow: none;
-    /* NO SHADOW on box */
     border: 1px solid rgba(0, 0, 0, 0.08);
     padding: 12px;
     box-sizing: border-box;
@@ -171,7 +185,6 @@
 
     &:hover {
         transform: translateY(-5px) scale(1.05);
-        /* box-shadow removed - only transform on hover */
     }
 
     @media (max-width: 768px) {
@@ -180,66 +193,15 @@
     }
 }
 
-/* LOGOS INNER TRACK */
-.fame-logos-inner {
-    display: flex;
-    gap: 24px;
-    width: max-content;
-    animation: fame-logos-scroll 16s linear infinite;
-    will-change: transform;
-}
-
-/* LOGO ITEM */
-.fame-logo-item {
-    flex-shrink: 0;
-    width: 90px;
-    height: 90px;
-    cursor: pointer;
-
-    @media (max-width: 768px) {
-        width: 70px;
-        height: 70px;
-    }
-}
-
-/* LOGO BOX */
-.fame-logo-box {
-    width: 100%;
-    height: 100%;
-    border-radius: 22px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.00);
-    border: 1px solid rgba(0, 0, 0, 0.08);
-    padding: 12px;
-    box-sizing: border-box;
-    overflow: hidden;
-    transition: all 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94);
-    backface-visibility: hidden;
-
-    img {
-        width: 100%;
-        height: 100%;
-        object-fit: contain;
-        display: block;
-        transition: transform 0.3s ease;
-    }
-
-    @media (max-width: 768px) {
-        border-radius: 16px;
-        padding: 10px;
-    }
-}
-
-/* KEYFRAME — seamless: exactly 1 set = 570px */
+/* KEYFRAME: moves exactly one set of logos.
+   COPIES = 6, so 100 / 6 = 16.6666667%. Works at every screen size. */
 @keyframes fame-logos-scroll {
     0% {
         transform: translateX(0);
     }
 
     100% {
-        transform: translateX(-570px);
+        transform: translateX(-16.6666667%);
     }
 }
 
@@ -280,16 +242,6 @@
 
     .fame-section {
         padding: 40px 0;
-    }
-
-    @keyframes fame-logos-scroll {
-        0% {
-            transform: translateX(0);
-        }
-
-        100% {
-            transform: translateX(-470px);
-        }
     }
 }
 

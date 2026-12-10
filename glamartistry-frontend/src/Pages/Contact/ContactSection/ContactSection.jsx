@@ -25,20 +25,20 @@ const contactInfo = [
     {
         icon: <FiMapPin />,
         label: "Visit Us",
-        value: "123, Glam Street, Ahmedabad, Gujarat, India",
-        href: "https://maps.google.com/?q=Ahmedabad",
+        value: "41, Luna Rd, Taluka: Padra, District: Vadodara, Pincode: 391440, Gujarat.",
+        href: "https://www.google.com/maps/search/?api=1&query=41+Luna+Rd+Padra+Vadodara+391440",
     },
     {
         icon: <FiPhone />,
         label: "Call Us",
-        value: "+91 98765 43210",
-        href: "tel:+919876543210",
+        value: "+91 7486 008 505",
+        href: "tel:+917486008505",
     },
     {
         icon: <FiMail />,
         label: "Email Us",
-        value: "support@glamartistry.com",
-        href: "mailto:support@glamartistry.com",
+        value: "marketing@glamourdecor.in",
+        href: "mailto:marketing@glamourdecor.in",
     },
     {
         icon: <FiClock />,
@@ -53,7 +53,7 @@ const socialLinks = [
     { name: "Instagram", icon: <FaInstagram />, href: "https://instagram.com" },
     { name: "LinkedIn", icon: <FaLinkedinIn />, href: "https://linkedin.com" },
     { name: "YouTube", icon: <FaYoutube />, href: "https://youtube.com" },
-    { name: "WhatsApp", icon: <FaWhatsapp />, href: "https://wa.me/919876543210" },
+    { name: "WhatsApp", icon: <FaWhatsapp />, href: "https://wa.me/917486008505" },
 ];
 
 const validationSchema = Yup.object({

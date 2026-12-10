@@ -7,10 +7,7 @@ import "swiper/css";
 import "swiper/css/pagination";
 
 // Import logos
-import bigbasketLogo from "../../../assets/home/logos/blinkit.png";
-import zeptoLogo from "../../../assets/home/logos/zepto.png";
 import amazonLogo from "../../../assets/home/logos/amazon.png";
-import blinkitLogo from "../../../assets/home/logos/blinkit.png";
 import flipkartLogo from "../../../assets/home/logos/flipkart.png";
 
 const images = [
@@ -21,15 +18,14 @@ const images = [
 ];
 
 const logos = [
-  { name: "BigBasket", logo: bigbasketLogo, backgroundColor: "#FFFFFF" },
-  { name: "Zepto", logo: zeptoLogo, backgroundColor: "#FFFFFF" },
   { name: "Amazon", logo: amazonLogo, backgroundColor: "#FFFFFF" },
-  { name: "Blinkit", logo: blinkitLogo, backgroundColor: "#FFFFFF" },
   { name: "Flipkart", logo: flipkartLogo, backgroundColor: "#FFFFFF" },
 ];
 
-// Triplicate for seamless infinite scroll
-const marqueeLogos = [...logos, ...logos, ...logos];
+// Repeated COPIES times for a seamless infinite scroll.
+// If you change COPIES, update the keyframe percentage in SCSS (100 / COPIES).
+const COPIES = 6;
+const marqueeLogos = Array.from({ length: COPIES }, () => logos).flat();
 
 const FameSection = () => {
   const sectionRef = React.useRef(null);
