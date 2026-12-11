@@ -6,7 +6,7 @@ import {
   FiHome, FiMessageCircle, FiGift, FiChevronRight, FiArrowUpRight, FiArrowUp
 } from "react-icons/fi";
 import { motion, useInView } from "framer-motion";
-import logo from "../../assets/logo/logo.png";
+import logo from "../../assets/logo/footer-logo.png";
 
 const MAX_FOOTER_LINKS = 5;
 
