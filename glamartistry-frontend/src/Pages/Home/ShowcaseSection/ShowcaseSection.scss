@@ -6,7 +6,7 @@
 
 .showcase-section {
     padding: 0;
-    padding-bottom: 30px;
+    // padding-bottom: 30px;
     overflow-x: hidden;
 }
 
@@ -14,6 +14,7 @@
 .main-showcase {
     background: #eaf3f3;
     width: 100%;
+    padding: 30px 0; 
 }
 
 .showcase-top {
@@ -82,6 +83,7 @@
 .showcase-bottom {
     width: 90%;
     margin: 30px auto 0;
+    margin: 0 auto;
 }
 
 .showcase-slider {
@@ -291,4 +293,9 @@
     grid-template-columns: 1fr 1fr;
     gap: 16px;
     padding: 0 20px;
+}
+
+.showcase-card:focus-visible {
+    outline: 2px solid #2b2664;
+    outline-offset: 2px;
 }

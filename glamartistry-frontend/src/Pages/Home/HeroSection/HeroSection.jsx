@@ -1,8 +1,8 @@
 import React from "react";
 import "./HeroSection.scss";
 import { motion, useInView } from "framer-motion";
-import hero from "../../../assets/home/hero/hero.jpg"
-// import hero from "../../../assets/home/hero/new-hero.jpg"
+// import hero from "../../../assets/home/hero/hero.jpg"
+import hero from "../../../assets/home/hero/new-hero.jpg"
 
 const HeroSection = () => {
   const sectionRef = React.useRef(null);

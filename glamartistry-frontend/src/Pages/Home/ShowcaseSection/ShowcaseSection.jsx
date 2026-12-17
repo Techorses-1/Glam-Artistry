@@ -3,8 +3,9 @@ import "./ShowcaseSection.scss";
 import { Swiper, SwiperSlide } from "swiper/react";
 import { Autoplay } from "swiper/modules";
 import "swiper/css";
-import { FiChevronLeft, FiChevronRight } from "react-icons/fi";
+import { FiChevronLeft, FiChevronRight, FiArrowUpRight } from "react-icons/fi";
 import { motion, useInView } from "framer-motion";
+import { useNavigate } from "react-router-dom";
 
 import about from "../../../assets/home/about/about.jpg";
 import about1 from "../../../assets/home/about/about1.jpg";
@@ -13,11 +14,10 @@ import about2 from "../../../assets/home/about/about2.jpg";
 const DESKTOP_QUERY = "(min-width: 993px)";
 
 const COLLECTIONS = [
-    { id: "christmas", label: "Christmas Collection", image: about2 },
-    { id: "new-year", label: "New Year Collection", image: about1 },
+    { id: "christmas", label: "Christmas Collection", image: about2, slug: "secret-santa-gift-box" },
+    { id: "new-year", label: "New Year Collection", image: about1, slug: "new-year-collection" },
 ];
 
-// Repeated so the mobile loop works smoothly with only 2 items
 const MOBILE_SLIDES = [...COLLECTIONS, ...COLLECTIONS].map((item, i) => ({
     ...item,
     key: `${i}-${item.id}`,
@@ -51,25 +51,103 @@ const bottomVariants = {
     visible: { opacity: 1, y: 0, transition: { duration: 0.6, ease: [0.25, 0.46, 0.45, 0.94] } }
 };
 
-const Card = ({ item }) => (
-    <div className="showcase-card">
+const Card = ({ item, onNavigate }) => (
+    <div
+        className="showcase-card"
+        role="button"
+        tabIndex={0}
+        onClick={() => onNavigate(item.slug)}
+        onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                onNavigate(item.slug);
+            }
+        }}
+    >
         <div className="card-image-wrapper">
             <img src={item.image} alt={item.label} loading="lazy" />
         </div>
-        <div className="showcase-label">{item.label}</div>
+        <div className="showcase-label">
+            {item.label}
+            <FiArrowUpRight />
+        </div>
     </div>
 );
 
 const ShowcaseSection = () => {
     const sectionRef = useRef(null);
     const swiperRef = useRef(null);
+    const navigate = useNavigate();
     const isInView = useInView(sectionRef, { once: true, amount: 0.2 });
     const isDesktop = useIsDesktop();
+
+    const handleNavigate = (slug) => {
+        if (!slug) return;
+        navigate(`/product/${slug}`);
+    };
 
     return (
         <section ref={sectionRef} className="showcase-section">
 
+            {/* ─── FIRST: 2 COLLECTION CARDS (now with the tinted bg) ─── */}
             <div className="main-showcase">
+                <motion.div
+                    className="showcase-bottom"
+                    variants={bottomVariants}
+                    initial="hidden"
+                    animate={isInView ? "visible" : "hidden"}
+                >
+                    {isDesktop ? (
+                        <div className="showcase-grid">
+                            {COLLECTIONS.map((item) => (
+                                <Card key={item.id} item={item} onNavigate={handleNavigate} />
+                            ))}
+                        </div>
+                    ) : (
+                        <div className="showcase-slider">
+                            <Swiper
+                                modules={[Autoplay]}
+                                slidesPerView={1}
+                                spaceBetween={16}
+                                speed={800}
+                                loop
+                                autoplay={{
+                                    delay: 5000,
+                                    disableOnInteraction: false,
+                                    pauseOnMouseEnter: true,
+                                }}
+                                onSwiper={(swiper) => { swiperRef.current = swiper; }}
+                            >
+                                {MOBILE_SLIDES.map((item) => (
+                                    <SwiperSlide key={item.key}>
+                                        <Card item={item} onNavigate={handleNavigate} />
+                                    </SwiperSlide>
+                                ))}
+                            </Swiper>
+
+                            <button
+                                type="button"
+                                className="showcase-prev"
+                                aria-label="Previous"
+                                onClick={() => swiperRef.current?.slidePrev()}
+                            >
+                                <FiChevronLeft />
+                            </button>
+                            <button
+                                type="button"
+                                className="showcase-next"
+                                aria-label="Next"
+                                onClick={() => swiperRef.current?.slideNext()}
+                            >
+                                <FiChevronRight />
+                            </button>
+                        </div>
+                    )}
+                </motion.div>
+            </div>
+
+            {/* ─── SECOND: IMAGE + CONTENT (now on white/transparent) ─── */}
+            <div className="showcase-content-section">
                 <div className="showcase-top">
                     <motion.div
                         className="showcase-image"
@@ -97,62 +175,6 @@ const ShowcaseSection = () => {
                 </div>
             </div>
 
-            {/* BOTTOM */}
-            <motion.div
-                className="showcase-bottom"
-                variants={bottomVariants}
-                initial="hidden"
-                animate={isInView ? "visible" : "hidden"}
-            >
-                {isDesktop ? (
-                    /* Desktop: 2 static images */
-                    <div className="showcase-grid">
-                        {COLLECTIONS.map((item) => (
-                            <Card key={item.id} item={item} />
-                        ))}
-                    </div>
-                ) : (
-                    /* Mobile: slider */
-                    <div className="showcase-slider">
-                        <Swiper
-                            modules={[Autoplay]}
-                            slidesPerView={1}
-                            spaceBetween={16}
-                            speed={800}
-                            loop
-                            autoplay={{
-                                delay: 5000,
-                                disableOnInteraction: false,
-                                pauseOnMouseEnter: true,
-                            }}
-                            onSwiper={(swiper) => { swiperRef.current = swiper; }}
-                        >
-                            {MOBILE_SLIDES.map((item) => (
-                                <SwiperSlide key={item.key}>
-                                    <Card item={item} />
-                                </SwiperSlide>
-                            ))}
-                        </Swiper>
-
-                        <button
-                            type="button"
-                            className="showcase-prev"
-                            aria-label="Previous"
-                            onClick={() => swiperRef.current?.slidePrev()}
-                        >
-                            <FiChevronLeft />
-                        </button>
-                        <button
-                            type="button"
-                            className="showcase-next"
-                            aria-label="Next"
-                            onClick={() => swiperRef.current?.slideNext()}
-                        >
-                            <FiChevronRight />
-                        </button>
-                    </div>
-                )}
-            </motion.div>
         </section>
     );
 };

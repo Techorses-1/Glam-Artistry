@@ -3,7 +3,7 @@ import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
     FiSearch, FiHeart, FiShoppingCart, FiUser, FiChevronDown, FiChevronRight
 } from "react-icons/fi";
-import logo from "../../assets/logo/logo.png";
+import logo from "../../assets/logo/red-logo.png";
 import "./Navbar.scss";
 import CartSidebar from "../../Pages/Cart/CartSidebar";
 

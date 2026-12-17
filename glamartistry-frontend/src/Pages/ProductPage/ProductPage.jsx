@@ -4,8 +4,6 @@ import { FiShoppingCart, FiChevronLeft, FiZap } from "react-icons/fi";
 import { FaHeart, FaRegHeart } from "react-icons/fa";
 import { Swiper, SwiperSlide } from "swiper/react";
 import { Navigation, Thumbs, Autoplay } from "swiper/modules";
-import gsap from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { toast, ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import "swiper/css";
@@ -15,8 +13,6 @@ import "./ProductPage.scss";
 import CartSidebar from "../Cart/CartSidebar";
 import ProductReviewModal from "./ProductReviewModal/ProductReviewModal";
 import RelatedProducts from "./RelatedProducts/RelatedProducts";
-
-gsap.registerPlugin(ScrollTrigger);
 
 const ProductPage = () => {
     // 🔧 FIX: Rename to `identifier` — it can be slug OR productId now
@@ -215,38 +211,82 @@ const ProductPage = () => {
 
     const allVariations = product?.variations || [];
 
-    // GSAP ScrollTrigger
+    // Sticky columns: the shorter column sticks, the taller one scrolls
     useEffect(() => {
         if (loading || !product) return;
-        if (window.innerWidth < 1024) return;
 
-        ScrollTrigger.getAll().forEach(t => t.kill());
+        const left = leftColumnRef.current;
+        const right = rightColumnRef.current;
+        if (!left || !right) return;
 
-        const timeoutId = setTimeout(() => {
-            if (sectionRef.current && rightColumnRef.current) {
-                ScrollTrigger.create({
-                    trigger: sectionRef.current,
-                    start: "top top",
-                    end: "bottom bottom",
-                    pin: rightColumnRef.current,
-                    pinSpacing: true,
-                    invalidateOnRefresh: true,
-                });
-            }
-        }, 300);
+        const reset = (el) => {
+            el.classList.remove("is-sticky");
+            el.style.removeProperty("--sticky-top");
+        };
+
+        // Height of a fixed/sticky header at the top of the screen (0 if none)
+        const getHeaderOffset = () => {
+            let offset = 0;
+            document.querySelectorAll("header, nav, header > *").forEach((el) => {
+                if (sectionRef.current?.contains(el)) return;
+                const { position } = getComputedStyle(el);
+                const rect = el.getBoundingClientRect();
+                if (
+                    (position === "fixed" || position === "sticky") &&
+                    rect.top <= 5 &&
+                    rect.height > 0 &&
+                    rect.height < window.innerHeight / 2
+                ) {
+                    offset = Math.max(offset, rect.bottom);
+                }
+            });
+            return offset;
+        };
+
+        let frameId = null;
+
+        const update = () => {
+            frameId = null;
+            reset(left);
+            reset(right);
+
+            if (window.innerWidth < 1024) return;
+
+            const leftHeight = left.offsetHeight;
+            const rightHeight = right.offsetHeight;
+            if (Math.abs(leftHeight - rightHeight) < 40) return;
+
+            const shorter = leftHeight < rightHeight ? left : right;
+            const height = Math.min(leftHeight, rightHeight);
+            const gap = 16;
+            // If the column is taller than the screen, it sticks by its bottom
+            const top = Math.min(
+                getHeaderOffset() + gap,
+                window.innerHeight - height - gap
+            );
+
+            shorter.style.setProperty("--sticky-top", `${top}px`);
+            shorter.classList.add("is-sticky");
+        };
+
+        const schedule = () => {
+            if (frameId === null) frameId = requestAnimationFrame(update);
+        };
+
+        const observer = new ResizeObserver(schedule);
+        observer.observe(left);
+        observer.observe(right);
+        window.addEventListener("resize", schedule);
+        schedule();
 
         return () => {
-            clearTimeout(timeoutId);
-            ScrollTrigger.getAll().forEach(t => t.kill());
+            observer.disconnect();
+            window.removeEventListener("resize", schedule);
+            if (frameId !== null) cancelAnimationFrame(frameId);
+            reset(left);
+            reset(right);
         };
-    }, [loading, product, allImages]);
-
-    // Refresh ScrollTrigger
-    useEffect(() => {
-        if (!loading && allImages.length > 0) {
-            setTimeout(() => ScrollTrigger.refresh(), 500);
-        }
-    }, [loading, allImages]);
+    }, [loading, product]);
 
     const formatPrice = (price) => `₹${price?.toFixed(2) || "0.00"}`;
 
@@ -494,9 +534,9 @@ const ProductPage = () => {
                             ) : stockStatus === "out-of-stock" ? (
                                 <span className="stock-out">❌ Out of Stock</span>
                             ) : stockStatus === "low-stock" ? (
-                                <span className="stock-low">⚠️ Only {maxStock} left in stock!</span>
+                                <span className="stock-low">⚠️ Low Stock</span>
                             ) : stockStatus === "in-stock" ? (
-                                <span className="stock-in">✅ In Stock ({maxStock} available)</span>
+                                <span className="stock-in">✅ In Stock</span>
                             ) : (
                                 <span className="stock-checking">⏳ Checking stock...</span>
                             )}

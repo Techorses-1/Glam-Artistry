@@ -266,6 +266,17 @@ $transition: all 0.22s ease;
     }
 }
 
+/* Sticky column (applied from JSX to whichever column is shorter) */
+@media (min-width: 1024px) {
+
+    .product-left-column.is-sticky,
+    .product-right-column.is-sticky {
+        position: sticky;
+        top: var(--sticky-top, 16px);
+        align-self: flex-start;
+    }
+}
+
 /* Best Seller Badge */
 .best-seller-badge {
     display: inline-block;

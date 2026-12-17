@@ -2,6 +2,7 @@
 import React from "react";
 import "./ContactHero.scss";
 import { motion, useInView } from "framer-motion";
+import hero from "../../../assets/home/hero/hero.jpg"
 
 const ContactHero = () => {
     const sectionRef = React.useRef(null);
@@ -37,7 +38,7 @@ const ContactHero = () => {
     return (
         <section className="contact-hero" ref={sectionRef}>
             <img
-                src="https://images.unsplash.com/photo-1586023492125-27b2c045efd7?q=80&w=1600"
+                src={hero}
                 alt="contact hero"
                 className="contact-hero__bg"
             />
