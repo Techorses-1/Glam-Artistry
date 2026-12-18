@@ -1,16 +1,14 @@
+/**
+ * Path: backend/models/Order.js
+ * CHANGES: shared item schema (+sku, hsn, taxRate), customerEmail, shipment (Shiprocket) details,
+ *          online payment default, order id from OrderCounter (never reused), lookup indexes.
+ */
 const mongoose = require("mongoose");
-
-const orderItemSchema = new mongoose.Schema({
-    productId: { type: String, required: true },
-    productName: { type: String, required: true },
-    variationId: { type: String, required: true },
-    designName: { type: String, required: true },
-    quantity: { type: Number, required: true, min: 1 },
-    sellingPrice: { type: Number, required: true },
-    originalPrice: { type: Number, required: true },
-    thumbnail: { type: String, required: true },
-    subCategory: { type: String, required: true },
-});
+require("./OrderCounter");
+require("./CancelledOrder"); // makes sure the model exists for the order id check
+const orderItemSchema = require("./schemas/orderItemSchema");
+const shipmentSchema = require("./schemas/shipmentSchema");
+const { generateOrderId } = require("../utils/orderIdGenerator");
 
 const shippingAddressSchema = new mongoose.Schema({
     fullName: { type: String, required: true },
@@ -31,50 +29,38 @@ const orderSchema = new mongoose.Schema({
         required: true,
         index: true,
     },
+    customerEmail: { type: String, default: "", lowercase: true, trim: true }, // NEW: Shiprocket needs it
     items: [orderItemSchema],
     shippingAddress: shippingAddressSchema,
-    paymentMethod: { type: String, enum: ["cod", "online"], default: "cod" },
+
+    // "cod" stays in the list only so OLD orders remain valid. New orders are online only.
+    paymentMethod: { type: String, enum: ["cod", "online"], default: "online" },
     paymentStatus: { type: String, enum: ["pending", "paid", "failed"], default: "pending" },
     orderStatus: {
         type: String,
         enum: ["pending", "confirmed", "processing", "shipped", "delivered", "cancelled"],
         default: "pending",
     },
-    subtotal: { type: Number, required: true },
+
+    subtotal: { type: Number, required: true }, // items total, GST included
     savings: { type: Number, default: 0 },
     shipping: { type: Number, required: true },
-    tax: { type: Number, required: true },
-    total: { type: Number, required: true },
+    tax: { type: Number, required: true }, // GST contained in the total (informational, NOT added on top)
+    total: { type: Number, required: true }, // subtotal + shipping
     orderDate: { type: Date, default: Date.now },
+
+    shipment: { type: shipmentSchema, default: () => ({}) }, // NEW: Shiprocket details
 }, { timestamps: true });
 
-// Generate orderId before saving
-// Rule: next number = highest existing order number in current year + 1
-// If the highest was cancelled (removed from this collection), its number is reused.
-// Middle gaps are NEVER filled.
+// lookups used by the Shiprocket webhook / tracking
+orderSchema.index({ "shipment.awbCode": 1 }, { sparse: true });
+orderSchema.index({ "shipment.shiprocketOrderId": 1 }, { sparse: true });
+orderSchema.index({ "shipment.shipmentId": 1 }, { sparse: true });
+
+// Generate orderId before saving. Numbers only go up and are never reused.
 orderSchema.pre("save", async function () {
     if (this.orderId) return;
-
-    const currentYear = new Date().getFullYear();
-    const prefix = `ord-${currentYear}`;
-
-    const latestOrder = await mongoose
-        .model("Order")
-        .findOne({ orderId: { $regex: `^${prefix}\\d{4}$` } })
-        .sort({ orderId: -1 })
-        .lean();
-
-    let nextSequence = 1;
-
-    if (latestOrder && latestOrder.orderId) {
-        const seqStr = latestOrder.orderId.replace(prefix, "");
-        const lastSeq = parseInt(seqStr, 10);
-        if (!isNaN(lastSeq)) {
-            nextSequence = lastSeq + 1;
-        }
-    }
-
-    this.orderId = `${prefix}${nextSequence.toString().padStart(4, "0")}`;
+    this.orderId = await generateOrderId();
 });
 
 module.exports = mongoose.model("Order", orderSchema);

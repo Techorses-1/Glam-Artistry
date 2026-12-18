@@ -3,6 +3,12 @@ import { FiX, FiCheck, FiTruck, FiPackage, FiClock, FiMapPin, FiUser, FiPhone, F
 import { toast } from "react-toastify";
 import EditReviewModal from "../ReviewModal/EditReviewModal";
 
+// Link to follow the parcel. Falls back to the Shiprocket tracking page built from the AWB.
+const getTrackUrl = (shipment) =>
+    shipment?.trackUrl || (shipment?.awbCode ? `https://shiprocket.co/tracking/${encodeURIComponent(shipment.awbCode)}` : "");
+
+const POLICY_NOTE = "No refund and no exchange. Orders can be cancelled only before dispatch.";
+
 const OrderDetailsModal = ({ order, onClose, onWriteReview, onCancelOrder }) => {
     const [cancelling, setCancelling] = useState(false);
     const [reviews, setReviews] = useState({});
@@ -34,7 +40,14 @@ const OrderDetailsModal = ({ order, onClose, onWriteReview, onCancelOrder }) => 
 
     const currentStepIndex = getCurrentStepIndex();
     const isDelivered = order.orderStatus === "delivered";
+    // Only before dispatch. The server also checks this (and refuses once the order is with the courier).
     const canCancel = order.orderStatus === "pending" || order.orderStatus === "confirmed";
+
+    const shipment = order.shipment || {};
+    const trackUrl = getTrackUrl(shipment);
+
+    // New orders: GST is included in the price. Old orders had the tax added on top.
+    const taxIncluded = Math.abs((order.total || 0) - ((order.subtotal || 0) + (order.shipping || 0))) < 0.01;
 
     // ========== ADD THE MISSING FUNCTION HERE ==========
     const handleCancelOrder = async () => {
@@ -191,6 +204,34 @@ const OrderDetailsModal = ({ order, onClose, onWriteReview, onCancelOrder }) => 
                             </div>
                         </div>
 
+                        {/* Courier / tracking (shown once the parcel is handed to a courier) */}
+                        {shipment.awbCode && (
+                            <div className="odm__section odm__shipment">
+                                <h3>Shipment</h3>
+                                <div className="odm__info-grid">
+                                    <div className="odm__info-item">
+                                        <span className="odm__info-label">Courier:</span>
+                                        <span className="odm__info-value">{shipment.courierName || "-"}</span>
+                                    </div>
+                                    <div className="odm__info-item">
+                                        <span className="odm__info-label">AWB Number:</span>
+                                        <span className="odm__info-value">{shipment.awbCode}</span>
+                                    </div>
+                                    {shipment.statusLabel && (
+                                        <div className="odm__info-item">
+                                            <span className="odm__info-label">Shipment Status:</span>
+                                            <span className="odm__info-value">{shipment.statusLabel}</span>
+                                        </div>
+                                    )}
+                                </div>
+                                {trackUrl && (
+                                    <a className="odm__track-btn" href={trackUrl} target="_blank" rel="noopener noreferrer">
+                                        Track Order
+                                    </a>
+                                )}
+                            </div>
+                        )}
+
                         {/* Shipping Address */}
                         <div className="odm__section">
                             <h3>Shipping Address</h3>
@@ -287,7 +328,7 @@ const OrderDetailsModal = ({ order, onClose, onWriteReview, onCancelOrder }) => 
                                     <span>{order.shipping === 0 ? "Free" : formatPrice(order.shipping)}</span>
                                 </div>
                                 <div className="odm__summary-row">
-                                    <span>Tax (GST 18%)</span>
+                                    <span>{taxIncluded ? "GST (included in price)" : "Tax (GST 18%)"}</span>
                                     <span>{formatPrice(order.tax)}</span>
                                 </div>
                                 <div className="odm__summary-divider"></div>
@@ -300,6 +341,7 @@ const OrderDetailsModal = ({ order, onClose, onWriteReview, onCancelOrder }) => 
                     </div>
 
                     <div className="odm__footer">
+                        <p className="odm__policy-note">{POLICY_NOTE}</p>
                         {canCancel && (
                             <button className="odm__cancel-order-btn" onClick={handleCancelOrder} disabled={cancelling}>
                                 {cancelling ? "Cancelling..." : "Cancel Order"}

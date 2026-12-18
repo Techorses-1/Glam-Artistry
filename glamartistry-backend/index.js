@@ -56,6 +56,10 @@ const adminDashboardRoutes = require("./routes/adminDashboard");
 const contactRoutes = require("./routes/contact");
 
 
+//SHIPPING ROUTES
+const adminShippingRoutes = require("./routes/shipping/adminShipping");
+const shiprocketWebhookRoutes = require("./routes/shipping/shiprocketWebhook");
+
 // ================= API ROUTES =================
 app.use("/admin", adminRoutes);
 app.use("/categories", categoryRoutes);
@@ -69,6 +73,12 @@ app.use("/orders", orderRoutes);
 app.use("/reviews", reviewRoutes);
 app.use("/admin/dashboard", adminDashboardRoutes);
 app.use("/contact", contactRoutes);
+
+
+
+//SHIPPING ROUTES
+app.use("/admin/shipping", adminShippingRoutes);
+app.use("/shiprocket", shiprocketWebhookRoutes);
 
 // ================= TEST ROUTE =================
 app.get("/", (req, res) => {

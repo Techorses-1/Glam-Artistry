@@ -1,3 +1,19 @@
+/**
+ * Path: backend/routes/orders.js   (replaces your current file)
+ *
+ * CHANGES
+ *  - Stock is deducted atomically (two customers can no longer buy the last item together)
+ *  - Price already includes GST (no extra 18%), shipping Rs 100 / free above Rs 1500 (utils/orderPricing.js)
+ *  - Online payment only. COD is refused unless ALLOW_COD=true is set in .env (temporary bridge until Razorpay is live)
+ *  - Saves customer email + sku / hsn / taxRate on the order
+ *  - Quantity checks, duplicate items merged, phone / pincode checked
+ *  - Emails can no longer turn a successful order into an error
+ *  - Cancel: cannot run twice (stock restored only once), cannot cancel after shipping started
+ *  - Admin status update: "cancelled" removed (use the cancel route), status can only move forward,
+ *    unpaid online orders cannot move past "pending"
+ *  - Admin search is regex-safe, page size capped
+ *  - NEW: returned-parcel list helpers (stockToBeChecked)
+ */
 const express = require("express");
 const router = express.Router();
 const Order = require("../models/Order");
@@ -5,8 +21,11 @@ const CancelledOrder = require("../models/CancelledOrder");
 const Cart = require("../models/Cart");
 const Product = require("../models/Product");
 const Inventory = require("../models/Inventory");
+const User = require("../models/User");
 const authUser = require("../middleware/authUser");
 const authAdmin = require("../middleware/authAdmin");
+const { calculateOrderTotals } = require("../utils/orderPricing");
+const { canMoveOrderStatus } = require("../services/shiprocket/shiprocketStatus");
 const {
     sendOrderConfirmationToUser,
     sendOrderNotificationToAdmin,
@@ -15,26 +34,15 @@ const {
     sendOrderCancelledToAdmin,
 } = require("../utils/orderEmail");
 
-// Helper: deduct stock
-const deductStock = async (items, orderId) => {
-    for (const item of items) {
-        const inventory = await Inventory.findOne({
-            productId: item.productId,
-            variationId: item.variationId
-        });
+const ALLOW_COD = process.env.ALLOW_COD === "true";
 
-        if (!inventory) {
-            throw new Error(`Inventory not found for ${item.productName} - ${item.designName}`);
-        }
+const escapeRegex = (text) => String(text).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-        if (inventory.stock < item.quantity) {
-            throw new Error(`Insufficient stock for ${item.productName} - ${item.designName}. Only ${inventory.stock} left.`);
-        }
+// ---------- stock helpers ----------
 
-        const oldStock = inventory.stock;
-        inventory.stock -= item.quantity;
-        await inventory.save();
-
+// Helper: write a stock history line. A history problem must never undo or block a stock change.
+const recordStockHistory = async (inventory, item, oldStock, newStock, changedBy, reason, note) => {
+    try {
         const StockHistory = require("../models/StockHistory");
         let stockHistory = await StockHistory.findOne({ inventoryId: inventory.inventoryId });
 
@@ -47,87 +55,112 @@ const deductStock = async (items, orderId) => {
             });
         }
 
-        stockHistory.history.push({
-            oldStock,
-            newStock: inventory.stock,
-            changedBy: "system",
-            reason: "order_placed",
-            note: `Order placed - Order ID: ${orderId}`,
-        });
-
+        stockHistory.history.push({ oldStock, newStock, changedBy, reason, note });
         await stockHistory.save();
+    } catch (error) {
+        console.error("Stock history error:", error);
     }
 };
 
-// Helper: restore stock
-const restoreStock = async (items, orderId, changedBy) => {
+// Helper: restore stock (atomic add)
+const restoreStock = async (items, orderId, changedBy, note) => {
     for (const item of items) {
-        const inventory = await Inventory.findOne({
-            productId: item.productId,
-            variationId: item.variationId
-        });
+        const inventory = await Inventory.findOneAndUpdate(
+            { productId: item.productId, variationId: item.variationId },
+            { $inc: { stock: item.quantity } },
+            { new: true }
+        );
 
         if (inventory) {
-            const oldStock = inventory.stock;
-            inventory.stock += item.quantity;
-            await inventory.save();
-
-            const StockHistory = require("../models/StockHistory");
-            let stockHistory = await StockHistory.findOne({ inventoryId: inventory.inventoryId });
-
-            if (!stockHistory) {
-                stockHistory = new StockHistory({
-                    inventoryId: inventory.inventoryId,
-                    productId: item.productId,
-                    variationId: item.variationId,
-                    history: [],
-                });
-            }
-
-            stockHistory.history.push({
-                oldStock,
-                newStock: inventory.stock,
+            await recordStockHistory(
+                inventory,
+                item,
+                inventory.stock - item.quantity,
+                inventory.stock,
                 changedBy,
-                reason: "order_cancelled",
-                note: `Order ${orderId} cancelled`,
-            });
-
-            await stockHistory.save();
+                "order_cancelled",
+                note || `Order ${orderId} cancelled`
+            );
         }
     }
 };
 
-// Helper: archive cancelled order and remove from active collection
-const archiveCancelledOrder = async (order, changedBy, cancelReason = "") => {
-    const archiveDoc = new CancelledOrder({
-        orderId: order.orderId,
-        userId: order.userId,
-        items: order.items,
-        shippingAddress: order.shippingAddress,
-        paymentMethod: order.paymentMethod,
-        paymentStatus: order.paymentStatus,
-        orderStatus: "cancelled",
-        subtotal: order.subtotal,
-        savings: order.savings,
-        shipping: order.shipping,
-        tax: order.tax,
-        total: order.total,
-        orderDate: order.orderDate,
-        cancelledAt: new Date(),
-        cancelledBy: changedBy,
-        cancelReason,
-        originalCreatedAt: order.createdAt,
-        originalUpdatedAt: order.updatedAt,
-    });
+// Helper: deduct stock. Each item is one atomic step: it only succeeds if enough stock is left.
+// If any item fails, the items already deducted are put back.
+const deductStock = async (items, orderId) => {
+    const done = [];
+    try {
+        for (const item of items) {
+            const inventory = await Inventory.findOneAndUpdate(
+                {
+                    productId: item.productId,
+                    variationId: item.variationId,
+                    stock: { $gte: item.quantity },
+                },
+                { $inc: { stock: -item.quantity } },
+                { new: true }
+            );
 
-    await archiveDoc.save();
+            if (!inventory) {
+                throw new Error(`Insufficient stock for ${item.productName} - ${item.designName}`);
+            }
+
+            done.push(item);
+            await recordStockHistory(
+                inventory,
+                item,
+                inventory.stock + item.quantity,
+                inventory.stock,
+                "system",
+                "order_placed",
+                `Order placed - Order ID: ${orderId}`
+            );
+        }
+    } catch (error) {
+        await restoreStock(done, orderId, "system", `Order ${orderId} could not be completed - stock put back`);
+        throw error;
+    }
+};
+
+// ---------- cancel helpers ----------
+
+// Helper: archive cancelled order and remove from active collection (safe to run twice)
+const archiveCancelledOrder = async (order, changedBy, cancelReason = "") => {
+    const alreadyArchived = await CancelledOrder.findOne({ orderId: order.orderId });
+
+    if (!alreadyArchived) {
+        const archiveDoc = new CancelledOrder({
+            orderId: order.orderId,
+            userId: order.userId,
+            customerEmail: order.customerEmail,
+            items: order.items,
+            shippingAddress: order.shippingAddress,
+            paymentMethod: order.paymentMethod,
+            paymentStatus: order.paymentStatus,
+            orderStatus: "cancelled",
+            subtotal: order.subtotal,
+            savings: order.savings,
+            shipping: order.shipping,
+            tax: order.tax,
+            total: order.total,
+            orderDate: order.orderDate,
+            shipment: order.shipment,
+            cancelledAt: new Date(),
+            cancelledBy: changedBy,
+            cancelReason,
+            originalCreatedAt: order.createdAt,
+            originalUpdatedAt: order.updatedAt,
+        });
+
+        await archiveDoc.save();
+    }
+
     await Order.deleteOne({ _id: order._id });
 };
 
 // Helper: send cancellation emails without failing the request
 const notifyCancellation = async (order, cancelledBy) => {
     try {
-        const User = require("../models/User");
         const user = await User.findById(order.userId);
 
         if (user?.email) {
@@ -141,43 +174,103 @@ const notifyCancellation = async (order, cancelledBy) => {
     }
 };
 
+// ---------- input helpers ----------
+
+const cleanText = (value) => (typeof value === "string" ? value.trim() : "");
+
+// Returns { address } or { error }
+const validateShippingAddress = (input) => {
+    if (!input || typeof input !== "object") return { error: "Shipping address is required" };
+
+    const phone = cleanText(input.phone).replace(/\D/g, "").slice(-10);
+    const pincode = cleanText(input.pincode).replace(/\s/g, "");
+
+    const address = {
+        fullName: cleanText(input.fullName),
+        phone,
+        addressLine1: cleanText(input.addressLine1),
+        addressLine2: cleanText(input.addressLine2),
+        city: cleanText(input.city),
+        state: cleanText(input.state),
+        pincode,
+        landmark: cleanText(input.landmark),
+    };
+
+    if (!address.fullName || !address.addressLine1 || !address.city || !address.state) {
+        return { error: "Name, address, city and state are required" };
+    }
+    if (phone.length !== 10) return { error: "Please enter a valid 10 digit phone number" };
+    if (!/^\d{6}$/.test(pincode)) return { error: "Please enter a valid 6 digit pincode" };
+
+    return { address };
+};
+
 // ========== CREATE ORDER ==========
 router.post("/create", authUser, async (req, res) => {
     try {
         const { items, shippingAddress, paymentMethod, orderType } = req.body;
 
-        if (!items || items.length === 0) {
+        if (!Array.isArray(items) || items.length === 0) {
             return res.status(400).json({ success: false, message: "No items in order" });
         }
 
-        if (!shippingAddress) {
-            return res.status(400).json({ success: false, message: "Shipping address is required" });
+        // Online payment only. COD works only while ALLOW_COD=true (temporary).
+        const method = paymentMethod === "cod" ? "cod" : "online";
+        if (method === "cod" && !ALLOW_COD) {
+            return res.status(400).json({
+                success: false,
+                message: "Cash on delivery is not available. Please pay online.",
+            });
         }
 
-        let subtotal = 0;
-        let originalTotal = 0;
+        const { address, error: addressError } = validateShippingAddress(shippingAddress);
+        if (addressError) {
+            return res.status(400).json({ success: false, message: addressError });
+        }
+
+        // Merge the same product + variation, and check quantities
+        const wanted = new Map();
+        for (const item of items) {
+            const quantity = Number(item?.quantity);
+            if (!item?.productId || !item?.variationId || !Number.isInteger(quantity) || quantity < 1) {
+                return res.status(400).json({ success: false, message: "Invalid item or quantity" });
+            }
+            const key = `${item.productId}::${item.variationId}`;
+            const existing = wanted.get(key);
+            if (existing) {
+                existing.quantity += quantity;
+            } else {
+                wanted.set(key, { productId: item.productId, variationId: item.variationId, quantity });
+            }
+        }
+
+        const user = await User.findById(req.user.id);
+        if (!user) {
+            return res.status(404).json({ success: false, message: "User not found" });
+        }
+
         const verifiedItems = [];
 
-        for (const item of items) {
+        for (const item of wanted.values()) {
             const product = await Product.findOne({ productId: item.productId });
             if (!product) {
                 return res.status(404).json({ success: false, message: `Product ${item.productId} not found` });
             }
 
-            const variation = product.variations.find(v => v.variationId === item.variationId);
+            const variation = product.variations.find((v) => v.variationId === item.variationId);
             if (!variation) {
                 return res.status(404).json({ success: false, message: `Variation not found for ${product.name}` });
             }
 
             const inventory = await Inventory.findOne({
                 productId: item.productId,
-                variationId: item.variationId
+                variationId: item.variationId,
             });
 
             if (!inventory || inventory.stock < item.quantity) {
                 return res.status(400).json({
                     success: false,
-                    message: `${product.name} (${variation.designName}) - Only ${inventory?.stock || 0} left in stock`
+                    message: `${product.name} (${variation.designName}) - Only ${inventory?.stock || 0} left in stock`,
                 });
             }
 
@@ -191,23 +284,22 @@ router.post("/create", authUser, async (req, res) => {
                 originalPrice: variation.originalPrice,
                 thumbnail: variation.images?.[0] || product.thumbnail,
                 subCategory: product.subCategory,
+                sku: variation.sku || "",
+                hsn: product.hsn || "",
+                taxRate: product.gstRate ?? 18,
             });
-
-            subtotal += variation.sellingPrice * item.quantity;
-            originalTotal += variation.originalPrice * item.quantity;
         }
 
-        const savings = originalTotal - subtotal;
-        const shipping = subtotal > 1000 ? 0 : 50;
-        const tax = subtotal * 0.18;
-        const total = subtotal + shipping + tax;
+        // Prices already include GST: nothing is added on top
+        const { subtotal, savings, shipping, tax, total } = calculateOrderTotals(verifiedItems);
 
         const order = new Order({
             userId: req.user.id,
+            customerEmail: user.email,
             items: verifiedItems,
-            shippingAddress,
-            paymentMethod: paymentMethod || "cod",
-            paymentStatus: "pending",
+            shippingAddress: address,
+            paymentMethod: method,
+            paymentStatus: "pending", // becomes "paid" only after the payment is verified on the server
             orderStatus: "pending",
             subtotal,
             savings,
@@ -217,17 +309,30 @@ router.post("/create", authUser, async (req, res) => {
         });
 
         await order.save();
-        await deductStock(verifiedItems, order.orderId);
 
-        if (orderType === "cart") {
-            await Cart.deleteMany({ userId: req.user.id });
+        // Atomic stock deduction. If it fails (someone took the last item first), the order is removed.
+        try {
+            await deductStock(verifiedItems, order.orderId);
+        } catch (stockError) {
+            await Order.deleteOne({ _id: order._id });
+            return res.status(400).json({ success: false, message: stockError.message });
         }
 
-        const User = require("../models/User");
-        const user = await User.findById(req.user.id);
+        // From here the order is placed. Nothing below may turn it into an error.
+        if (orderType === "cart") {
+            try {
+                await Cart.deleteMany({ userId: req.user.id });
+            } catch (cartError) {
+                console.error("Cart clear error:", cartError);
+            }
+        }
 
-        await sendOrderConfirmationToUser(order, user.email, user.name);
-        await sendOrderNotificationToAdmin(order);
+        try {
+            await sendOrderConfirmationToUser(order, user.email, user.name);
+            await sendOrderNotificationToAdmin(order);
+        } catch (emailError) {
+            console.error("Order email error:", emailError);
+        }
 
         res.status(201).json({
             success: true,
@@ -266,20 +371,43 @@ router.get("/:orderId", authUser, async (req, res) => {
     }
 });
 
-// ========== USER: CANCEL ORDER ==========
+// ========== USER: CANCEL ORDER (only before dispatch) ==========
 router.put("/cancel/:orderId", authUser, async (req, res) => {
     try {
-        const order = await Order.findOne({ orderId: req.params.orderId });
-        if (!order) {
+        const existing = await Order.findOne({ orderId: req.params.orderId });
+        if (!existing) {
             return res.status(404).json({ success: false, message: "Order not found" });
         }
-        if (order.userId.toString() !== req.user.id) {
+        if (existing.userId.toString() !== req.user.id) {
             return res.status(403).json({ success: false, message: "Unauthorized" });
         }
-        if (order.orderStatus !== "pending" && order.orderStatus !== "confirmed") {
+        if (existing.orderStatus !== "pending" && existing.orderStatus !== "confirmed") {
             return res.status(400).json({
                 success: false,
-                message: `Order cannot be cancelled. Current status: ${order.orderStatus}. Only pending or confirmed orders can be cancelled.`
+                message: `Order cannot be cancelled. Current status: ${existing.orderStatus}. Only orders that are not yet dispatched can be cancelled.`,
+            });
+        }
+        if (existing.shipment?.shiprocketOrderId) {
+            return res.status(400).json({
+                success: false,
+                message: "This order is already being prepared for dispatch. Please contact support.",
+            });
+        }
+
+        // Claim the order in ONE step, so a double click / second request cannot restore stock twice
+        const order = await Order.findOneAndUpdate(
+            {
+                _id: existing._id,
+                orderStatus: { $in: ["pending", "confirmed"] },
+                "shipment.shiprocketOrderId": null,
+            },
+            { $set: { orderStatus: "cancelled" } },
+            { new: true }
+        );
+        if (!order) {
+            return res.status(409).json({
+                success: false,
+                message: "This order is already cancelled or is being processed.",
             });
         }
 
@@ -300,21 +428,24 @@ router.put("/cancel/:orderId", authUser, async (req, res) => {
 // ========== ADMIN: GET ALL ORDERS ==========
 router.get("/admin/all", authAdmin, async (req, res) => {
     try {
-        const { page = 1, limit = 20, status, search } = req.query;
-        const skip = (parseInt(page) - 1) * parseInt(limit);
+        const page = Math.max(parseInt(req.query.page) || 1, 1);
+        const limit = Math.min(Math.max(parseInt(req.query.limit) || 20, 1), 100);
+        const { status, search } = req.query;
+        const skip = (page - 1) * limit;
 
         let query = {};
-        if (status) query.orderStatus = status;
+        if (status) query.orderStatus = String(status);
         if (search) {
+            const pattern = escapeRegex(search);
             query.$or = [
-                { orderId: { $regex: search, $options: "i" } },
-                { "shippingAddress.fullName": { $regex: search, $options: "i" } },
-                { "shippingAddress.phone": { $regex: search, $options: "i" } },
+                { orderId: { $regex: pattern, $options: "i" } },
+                { "shippingAddress.fullName": { $regex: pattern, $options: "i" } },
+                { "shippingAddress.phone": { $regex: pattern, $options: "i" } },
             ];
         }
 
         const [orders, total] = await Promise.all([
-            Order.find(query).sort({ orderDate: -1 }).skip(skip).limit(parseInt(limit)).populate("userId", "name email"),
+            Order.find(query).sort({ orderDate: -1 }).skip(skip).limit(limit).populate("userId", "name email"),
             Order.countDocuments(query),
         ]);
 
@@ -322,10 +453,10 @@ router.get("/admin/all", authAdmin, async (req, res) => {
             success: true,
             data: orders,
             pagination: {
-                currentPage: parseInt(page),
-                totalPages: Math.ceil(total / parseInt(limit)),
+                currentPage: page,
+                totalPages: Math.ceil(total / limit),
                 totalItems: total,
-                limit: parseInt(limit),
+                limit,
             },
         });
     } catch (error) {
@@ -334,22 +465,27 @@ router.get("/admin/all", authAdmin, async (req, res) => {
 });
 
 // ========== ADMIN: GET CANCELLED ORDERS (ARCHIVE) ==========
+// Add ?stockToBeChecked=true to list returned parcels whose items still need to be added back to stock.
 router.get("/admin/cancelled", authAdmin, async (req, res) => {
     try {
-        const { page = 1, limit = 20, search } = req.query;
-        const skip = (parseInt(page) - 1) * parseInt(limit);
+        const page = Math.max(parseInt(req.query.page) || 1, 1);
+        const limit = Math.min(Math.max(parseInt(req.query.limit) || 20, 1), 100);
+        const { search, stockToBeChecked } = req.query;
+        const skip = (page - 1) * limit;
 
         let query = {};
+        if (stockToBeChecked === "true") query.stockToBeChecked = true;
         if (search) {
+            const pattern = escapeRegex(search);
             query.$or = [
-                { orderId: { $regex: search, $options: "i" } },
-                { "shippingAddress.fullName": { $regex: search, $options: "i" } },
-                { "shippingAddress.phone": { $regex: search, $options: "i" } },
+                { orderId: { $regex: pattern, $options: "i" } },
+                { "shippingAddress.fullName": { $regex: pattern, $options: "i" } },
+                { "shippingAddress.phone": { $regex: pattern, $options: "i" } },
             ];
         }
 
         const [orders, total] = await Promise.all([
-            CancelledOrder.find(query).sort({ cancelledAt: -1 }).skip(skip).limit(parseInt(limit)).populate("userId", "name email"),
+            CancelledOrder.find(query).sort({ cancelledAt: -1 }).skip(skip).limit(limit).populate("userId", "name email"),
             CancelledOrder.countDocuments(query),
         ]);
 
@@ -357,10 +493,10 @@ router.get("/admin/cancelled", authAdmin, async (req, res) => {
             success: true,
             data: orders,
             pagination: {
-                currentPage: parseInt(page),
-                totalPages: Math.ceil(total / parseInt(limit)),
+                currentPage: page,
+                totalPages: Math.ceil(total / limit),
                 totalItems: total,
-                limit: parseInt(limit),
+                limit,
             },
         });
     } catch (error) {
@@ -368,7 +504,31 @@ router.get("/admin/cancelled", authAdmin, async (req, res) => {
     }
 });
 
+// ========== ADMIN: MARK A RETURNED PARCEL AS CHECKED ==========
+// Call this after you have checked the returned items and added the stock back yourself (Inventory page).
+router.put("/admin/cancelled/:orderId/stock-checked", authAdmin, async (req, res) => {
+    try {
+        const cancelled = await CancelledOrder.findOneAndUpdate(
+            { orderId: req.params.orderId, stockToBeChecked: true },
+            { $set: { stockToBeChecked: false, stockCheckedAt: new Date() } },
+            { new: true }
+        );
+
+        if (!cancelled) {
+            return res.status(404).json({
+                success: false,
+                message: "No returned parcel waiting for a stock check with this order id",
+            });
+        }
+
+        res.json({ success: true, message: "Marked as checked", data: cancelled });
+    } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
 // ========== ADMIN: UPDATE ORDER STATUS (sends email on confirmed/processing/shipped/delivered) ==========
+// "cancelled" is NOT allowed here any more: use the cancel route (it restores stock and archives the order).
 router.put("/admin/update/:orderId", authAdmin, async (req, res) => {
     try {
         const { orderStatus } = req.body;
@@ -378,16 +538,39 @@ router.put("/admin/update/:orderId", authAdmin, async (req, res) => {
             return res.status(404).json({ success: false, message: "Order not found" });
         }
 
-        const validStatuses = ["pending", "confirmed", "processing", "shipped", "delivered", "cancelled"];
+        if (orderStatus === "cancelled") {
+            return res.status(400).json({
+                success: false,
+                message: "Use the Cancel Order option to cancel an order (it restores stock and archives the order).",
+            });
+        }
+
+        const validStatuses = ["pending", "confirmed", "processing", "shipped", "delivered"];
         if (!validStatuses.includes(orderStatus)) {
             return res.status(400).json({ success: false, message: "Invalid order status" });
         }
 
         const previousStatus = order.orderStatus;
+
+        if (previousStatus !== orderStatus && !canMoveOrderStatus(previousStatus, orderStatus)) {
+            return res.status(400).json({
+                success: false,
+                message: `Status cannot go back from ${previousStatus} to ${orderStatus}`,
+            });
+        }
+
+        // Online orders must be paid before they move on
+        if (order.paymentMethod === "online" && order.paymentStatus !== "paid" && orderStatus !== "pending") {
+            return res.status(400).json({
+                success: false,
+                message: "Payment has not been received for this order yet",
+            });
+        }
+
         order.orderStatus = orderStatus;
 
-        // Auto-mark payment as paid when delivered
-        if (orderStatus === "delivered" && order.paymentStatus !== "paid") {
+        // COD only (kept while ALLOW_COD is used): mark as paid when delivered
+        if (orderStatus === "delivered" && order.paymentMethod === "cod" && order.paymentStatus !== "paid") {
             order.paymentStatus = "paid";
         }
 
@@ -395,15 +578,13 @@ router.put("/admin/update/:orderId", authAdmin, async (req, res) => {
 
         // Send email only if status actually changed and it's one we notify on
         if (previousStatus !== orderStatus) {
-            const User = require("../models/User");
-            const user = await User.findById(order.userId);
-
-            if (user?.email && ["confirmed", "processing", "shipped", "delivered"].includes(orderStatus)) {
-                try {
+            try {
+                const user = await User.findById(order.userId);
+                if (user?.email && ["confirmed", "processing", "shipped", "delivered"].includes(orderStatus)) {
                     await sendOrderStatusUpdateEmail(order, user.email, user.name, orderStatus);
-                } catch (emailErr) {
-                    console.error("Status email error:", emailErr);
                 }
+            } catch (emailErr) {
+                console.error("Status email error:", emailErr);
             }
         }
 
@@ -420,12 +601,38 @@ router.put("/admin/update/:orderId", authAdmin, async (req, res) => {
 // ========== ADMIN: CANCEL ORDER ==========
 router.put("/admin/cancel/:orderId", authAdmin, async (req, res) => {
     try {
-        const order = await Order.findOne({ orderId: req.params.orderId });
-        if (!order) {
+        const existing = await Order.findOne({ orderId: req.params.orderId });
+        if (!existing) {
             return res.status(404).json({ success: false, message: "Order not found" });
         }
-        if (order.orderStatus === "delivered") {
+        if (existing.orderStatus === "delivered") {
             return res.status(400).json({ success: false, message: "Delivered orders cannot be cancelled" });
+        }
+        if (existing.orderStatus === "shipped") {
+            return res.status(400).json({ success: false, message: "Shipped orders cannot be cancelled here" });
+        }
+        if (existing.shipment?.shiprocketOrderId) {
+            return res.status(400).json({
+                success: false,
+                message: "This order already exists in Shiprocket. Cancel the shipment through the shipping option instead.",
+            });
+        }
+
+        // Claim in ONE step so stock is restored only once
+        const order = await Order.findOneAndUpdate(
+            {
+                _id: existing._id,
+                orderStatus: { $in: ["pending", "confirmed", "processing"] },
+                "shipment.shiprocketOrderId": null,
+            },
+            { $set: { orderStatus: "cancelled" } },
+            { new: true }
+        );
+        if (!order) {
+            return res.status(409).json({
+                success: false,
+                message: "This order is already cancelled or has just changed. Please refresh.",
+            });
         }
 
         await restoreStock(order.items, order.orderId, "admin");
@@ -437,6 +644,7 @@ router.put("/admin/cancel/:orderId", authAdmin, async (req, res) => {
             message: "Order cancelled successfully. Stock restored and order archived.",
         });
     } catch (error) {
+        console.error("Admin cancel order error:", error);
         res.status(500).json({ success: false, message: error.message });
     }
 });
@@ -451,7 +659,7 @@ router.get("/admin/stats", authAdmin, async (req, res) => {
         const totalOrders = await Order.countDocuments();
         const totalRevenue = await Order.aggregate([
             { $match: { orderStatus: { $ne: "cancelled" } } },
-            { $group: { _id: null, total: { $sum: "$total" } } }
+            { $group: { _id: null, total: { $sum: "$total" } } },
         ]);
 
         res.json({

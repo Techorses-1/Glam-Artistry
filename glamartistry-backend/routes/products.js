@@ -1,3 +1,13 @@
+/**
+ * Path: backend/routes/products.js   (replaces your current file)
+ *
+ * CHANGES (everything else is unchanged)
+ *  - Create / update now accept: sku (per variation), hsn, weight (kg), gstRate (on the product)
+ *  - SKU is saved in capitals, must be unique inside the product and across all products
+ *  - Update keeps the old sku / hsn / weight / gstRate when the form does not send them (old frontend cannot wipe them)
+ *  - SKU / HSN / weight checks run BEFORE any image upload, so a bad request leaves nothing in S3
+ *  - Duplicate key errors from the database give a clear message
+ */
 const express = require("express");
 const router = express.Router();
 const Product = require("../models/Product");
@@ -49,6 +59,76 @@ const generateUniqueSlug = async (name, excludeProductId = null) => {
         slug = `${base}-${counter}`;
         counter++;
     }
+};
+
+// ---------- Shiprocket / GST field helpers ----------
+
+const normalizeSku = (value) => (typeof value === "string" ? value.trim().toUpperCase() : "");
+
+// Reads hsn / weight / gstRate from the request body.
+// Returns { values, error }. Fields that were not sent are left out of `values`.
+const readShippingFields = (body) => {
+    const values = {};
+
+    if (body.hsn !== undefined) {
+        const hsn = String(body.hsn).trim();
+        if (hsn && !/^\d{4,8}$/.test(hsn)) {
+            return { error: "HSN code must be 4 to 8 digits" };
+        }
+        values.hsn = hsn;
+    }
+
+    if (body.weight !== undefined && String(body.weight).trim() !== "") {
+        const weight = Number(body.weight);
+        if (!Number.isFinite(weight) || weight < 0 || weight > 100) {
+            return { error: "Weight must be a number in kg (0 to 100)" };
+        }
+        values.weight = weight;
+    }
+
+    if (body.gstRate !== undefined && String(body.gstRate).trim() !== "") {
+        const gstRate = Number(body.gstRate);
+        if (!Number.isFinite(gstRate) || gstRate < 0 || gstRate > 28) {
+            return { error: "GST rate must be between 0 and 28" };
+        }
+        values.gstRate = gstRate;
+    }
+
+    return { values };
+};
+
+// Checks the SKUs of a variations list. Returns an error message or null.
+// - same SKU twice inside this product is rejected
+// - a SKU already used by ANOTHER product is rejected
+const checkSkus = async (variations, excludeProductId = null) => {
+    const skus = variations.map((v) => normalizeSku(v.sku)).filter(Boolean);
+    if (skus.length === 0) return null;
+
+    const seen = new Set();
+    for (const sku of skus) {
+        if (seen.has(sku)) return `SKU "${sku}" is used more than once in this product`;
+        seen.add(sku);
+    }
+
+    const query = { "variations.sku": { $in: skus } };
+    if (excludeProductId) query.productId = { $ne: excludeProductId };
+
+    const clash = await Product.findOne(query, { name: 1, "variations.sku": 1 }).lean();
+    if (clash) {
+        const used = clash.variations.map((v) => v.sku).find((s) => seen.has(s));
+        return `SKU "${used}" is already used by the product "${clash.name}"`;
+    }
+
+    return null;
+};
+
+// Friendly message for a database duplicate key error (code 11000), or null for other errors
+const duplicateKeyMessage = (error) => {
+    if (error?.code !== 11000) return null;
+    const field = Object.keys(error.keyPattern || {})[0] || "";
+    if (field.includes("sku")) return "This SKU is already used by another product";
+    if (field.includes("slug")) return "A product with this name already exists";
+    return "Duplicate value: this record already exists";
 };
 
 // Create inventory for each variation
@@ -112,6 +192,17 @@ router.post("/create", authAdmin, upload.fields([
             return res.status(400).json({ success: false, message: "At least one variation is required" });
         }
 
+        // NEW: check hsn / weight / gstRate and SKUs before anything is uploaded
+        const { values: shippingFields, error: shippingError } = readShippingFields(req.body);
+        if (shippingError) {
+            return res.status(400).json({ success: false, message: shippingError });
+        }
+
+        const skuError = await checkSkus(parsedVariations);
+        if (skuError) {
+            return res.status(400).json({ success: false, message: skuError });
+        }
+
         const productId = `PROD-${Date.now()}`;
 
         // Generate unique slug from name
@@ -140,6 +231,7 @@ router.post("/create", authAdmin, upload.fields([
             processedVariations.push({
                 variationId: variation.variationId || `VAR-${Date.now()}-${i}`,
                 designName: variation.designName,
+                sku: normalizeSku(variation.sku), // empty value is stored as "not set"
                 sellingPrice: Number(variation.sellingPrice),
                 originalPrice: Number(variation.originalPrice),
                 images: imageUrls,
@@ -160,6 +252,7 @@ router.post("/create", authAdmin, upload.fields([
             mainCategory: mainCategory.toLowerCase(),
             subCategory: subCategory.toLowerCase(),
             variations: processedVariations,
+            ...shippingFields, // hsn, weight, gstRate (only the ones that were sent)
         });
 
         await product.save();
@@ -174,6 +267,10 @@ router.post("/create", authAdmin, upload.fields([
         });
     } catch (error) {
         console.error("Create product error:", error);
+        const duplicateMessage = duplicateKeyMessage(error);
+        if (duplicateMessage) {
+            return res.status(400).json({ success: false, message: duplicateMessage });
+        }
         res.status(500).json({ success: false, message: error.message });
     }
 });
@@ -332,6 +429,28 @@ router.put("/update/:id", authAdmin, upload.fields([
         const files = req.files;
         const adminEmail = req.admin?.email || "system";
 
+        // NEW: check hsn / weight / gstRate and SKUs before anything is changed or uploaded
+        const { values: shippingFields, error: shippingError } = readShippingFields(req.body);
+        if (shippingError) {
+            return res.status(400).json({ success: false, message: shippingError });
+        }
+
+        let parsedVariationsEarly = null;
+        if (variations) {
+            parsedVariationsEarly = parseJSONField(variations);
+            if (Array.isArray(parsedVariationsEarly)) {
+                // A variation that does not send "sku" keeps its old one, so check the final list
+                const oldSkuById = new Map(product.variations.map((v) => [v.variationId, v.sku]));
+                const finalList = parsedVariationsEarly.map((v) => ({
+                    sku: v.sku !== undefined ? v.sku : oldSkuById.get(v.variationId),
+                }));
+                const skuError = await checkSkus(finalList, product.productId);
+                if (skuError) {
+                    return res.status(400).json({ success: false, message: skuError });
+                }
+            }
+        }
+
         console.log("========== UPDATE PRODUCT ==========");
         console.log("Product ID:", req.params.id);
         console.log("Received variations:", variations);
@@ -384,6 +503,11 @@ router.put("/update/:id", authAdmin, upload.fields([
         if (description) product.description = description;
         if (specifications) product.specifications = parseJSONField(specifications);
 
+        // NEW: hsn / weight / gstRate (only the ones that were sent)
+        if (shippingFields.hsn !== undefined) product.hsn = shippingFields.hsn;
+        if (shippingFields.weight !== undefined) product.weight = shippingFields.weight;
+        if (shippingFields.gstRate !== undefined) product.gstRate = shippingFields.gstRate;
+
         // Delete removed images from S3
         if (removedVariationImages) {
             const imagesToDelete = parseJSONField(removedVariationImages);
@@ -406,12 +530,15 @@ router.put("/update/:id", authAdmin, upload.fields([
 
         // Process variations
         if (variations) {
-            let parsedVariations = parseJSONField(variations);
+            let parsedVariations = parsedVariationsEarly;
             console.log("Parsed variations array length:", parsedVariations.length);
 
             if (Array.isArray(parsedVariations)) {
                 const variationImages = files.variationImages || [];
                 console.log("Variation images array length:", variationImages.length);
+
+                // NEW: remember the old SKU of each variation
+                const oldSkuById = new Map(product.variations.map((v) => [v.variationId, v.sku]));
 
                 let imageIndex = 0;
                 const processedVariations = [];
@@ -442,9 +569,15 @@ router.put("/update/:id", authAdmin, upload.fields([
 
                     const variationId = variation.variationId || `VAR-${Date.now()}-${i}`;
 
+                    // NEW: sent SKU wins (empty string clears it); if not sent, the old SKU is kept
+                    const sku = variation.sku !== undefined
+                        ? normalizeSku(variation.sku)
+                        : oldSkuById.get(variationId);
+
                     processedVariations.push({
                         variationId,
                         designName: variation.designName,
+                        sku,
                         sellingPrice: Number(variation.sellingPrice),
                         originalPrice: Number(variation.originalPrice),
                         images: imageUrls,
@@ -484,6 +617,10 @@ router.put("/update/:id", authAdmin, upload.fields([
         });
     } catch (error) {
         console.error("Update product error:", error);
+        const duplicateMessage = duplicateKeyMessage(error);
+        if (duplicateMessage) {
+            return res.status(400).json({ success: false, message: duplicateMessage });
+        }
         res.status(500).json({ success: false, message: error.message });
     }
 });

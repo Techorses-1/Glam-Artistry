@@ -13,21 +13,39 @@ import {
     FiDownload,
     FiChevronLeft,
     FiChevronRight,
+    FiAlertTriangle,
 } from "react-icons/fi";
+import ShippingPanel from "./ShippingPanel";
+import ConfirmDialog from "./ConfirmDialog";
 import "./AdminOrders.scss";
+
+const API_URL = import.meta.env.VITE_API_URL;
+
+// order of the normal status flow (an order can only move forward)
+const STATUS_RANK = { pending: 0, confirmed: 1, processing: 2, shipped: 3, delivered: 4 };
+
+const manualStatuses = [
+    { value: "pending", label: "Pending" },
+    { value: "confirmed", label: "Confirmed" },
+    { value: "processing", label: "Processing" },
+    { value: "shipped", label: "Shipped" },
+    { value: "delivered", label: "Delivered" },
+];
 
 const AdminOrders = () => {
     const [orders, setOrders] = useState([]);
     const [loading, setLoading] = useState(false);
     const [searchTerm, setSearchTerm] = useState("");
     const [statusFilter, setStatusFilter] = useState("all");
+    const [stockOnly, setStockOnly] = useState(false); // cancelled tab: only returned parcels waiting for a stock check
     const [currentPage, setCurrentPage] = useState(1);
     const [totalPages, setTotalPages] = useState(1);
     const [selectedOrder, setSelectedOrder] = useState(null);
     const [showDetailModal, setShowDetailModal] = useState(false);
     const [updatingStatus, setUpdatingStatus] = useState(false);
-    const [showCancelConfirm, setShowCancelConfirm] = useState(false);
-    const [orderToCancel, setOrderToCancel] = useState(null);
+    const [confirmDialog, setConfirmDialog] = useState(null);
+    const [shippingConfig, setShippingConfig] = useState(null);
+    const [configError, setConfigError] = useState("");
     const [stats, setStats] = useState({
         totalOrders: 0,
         totalRevenue: 0,
@@ -45,24 +63,26 @@ const AdminOrders = () => {
         { value: "cancelled", label: "Cancelled", color: "cancelled" },
     ];
 
+    const isCancelledView = statusFilter === "cancelled";
+
     // Fetch orders
     const fetchOrders = async () => {
         setLoading(true);
         try {
             // Cancelled orders are stored separately and have their own API
-            const endpoint = statusFilter === "cancelled" ? "cancelled" : "all";
+            const endpoint = isCancelledView ? "cancelled" : "all";
             const params = new URLSearchParams({ page: currentPage, limit: 10 });
-            if (statusFilter !== "all" && statusFilter !== "cancelled") {
+            if (statusFilter !== "all" && !isCancelledView) {
                 params.set("status", statusFilter);
+            }
+            if (isCancelledView && stockOnly) {
+                params.set("stockToBeChecked", "true");
             }
             if (searchTerm) {
                 params.set("search", searchTerm);
             }
 
-            const response = await fetch(
-                `${import.meta.env.VITE_API_URL}/orders/admin/${endpoint}?${params}`,
-                { credentials: "include" }
-            );
+            const response = await fetch(`${API_URL}/orders/admin/${endpoint}?${params}`, { credentials: "include" });
             const data = await response.json();
 
             if (data.success) {
@@ -81,9 +101,7 @@ const AdminOrders = () => {
     // Fetch statistics
     const fetchStats = async () => {
         try {
-            const response = await fetch(`${import.meta.env.VITE_API_URL}/orders/admin/stats`, {
-                credentials: "include",
-            });
+            const response = await fetch(`${API_URL}/orders/admin/stats`, { credentials: "include" });
             const data = await response.json();
 
             if (data.success) {
@@ -91,8 +109,8 @@ const AdminOrders = () => {
                 setStats({
                     totalOrders: statsData.totalOrders || 0,
                     totalRevenue: statsData.totalRevenue || 0,
-                    pendingOrders: statsData.byStatus?.find(s => s._id === "pending")?.count || 0,
-                    deliveredOrders: statsData.byStatus?.find(s => s._id === "delivered")?.count || 0,
+                    pendingOrders: statsData.byStatus?.find((s) => s._id === "pending")?.count || 0,
+                    deliveredOrders: statsData.byStatus?.find((s) => s._id === "delivered")?.count || 0,
                 });
             }
         } catch (error) {
@@ -100,16 +118,59 @@ const AdminOrders = () => {
         }
     };
 
+    // Shiprocket settings (sandbox or live, pickup location). Loaded once.
+    const fetchShippingConfig = async () => {
+        try {
+            const response = await fetch(`${API_URL}/admin/shipping/config`, { credentials: "include" });
+            const data = await response.json();
+            if (data.success) {
+                setShippingConfig(data.data);
+                setConfigError("");
+            } else {
+                setConfigError(data.message || "Could not load Shiprocket settings");
+            }
+        } catch (error) {
+            setConfigError("Could not load Shiprocket settings");
+        }
+    };
+
     useEffect(() => {
         fetchOrders();
         fetchStats();
-    }, [currentPage, statusFilter, searchTerm]);
+    }, [currentPage, statusFilter, searchTerm, stockOnly]);
+
+    useEffect(() => {
+        fetchShippingConfig();
+    }, []);
+
+    // Reload ONE order (after a shipping action) and refresh the row and the open pop-up.
+    // If the order is no longer active (cancelled and archived), the pop-up is closed.
+    const reloadOrder = async (orderId) => {
+        try {
+            const params = new URLSearchParams({ search: orderId, limit: 5 });
+            const response = await fetch(`${API_URL}/orders/admin/all?${params}`, { credentials: "include" });
+            const data = await response.json();
+            const fresh = data.success ? data.data.find((o) => o.orderId === orderId) : null;
+
+            if (fresh) {
+                setOrders((prev) => prev.map((o) => (o._id === fresh._id ? fresh : o)));
+                setSelectedOrder((prev) => (prev && prev._id === fresh._id ? fresh : prev));
+            } else if (data.success) {
+                setShowDetailModal(false);
+                setSelectedOrder(null);
+                fetchOrders();
+            }
+            fetchStats();
+        } catch (error) {
+            console.error("Failed to reload order:", error);
+        }
+    };
 
     // Update order status
     const handleUpdateStatus = async (orderId, newStatus) => {
         setUpdatingStatus(true);
         try {
-            const response = await fetch(`${import.meta.env.VITE_API_URL}/orders/admin/update/${orderId}`, {
+            const response = await fetch(`${API_URL}/orders/admin/update/${orderId}`, {
                 method: "PUT",
                 headers: { "Content-Type": "application/json" },
                 credentials: "include",
@@ -135,18 +196,23 @@ const AdminOrders = () => {
         }
     };
 
-    // Cancel order - Open custom confirmation modal
+    // Cancel order - open confirmation pop-up
     const handleCancelOrder = (orderId) => {
-        setOrderToCancel(orderId);
-        setShowCancelConfirm(true);
+        setConfirmDialog({
+            title: "Cancel Order",
+            message: "Are you sure you want to cancel this order?",
+            warning: "This action cannot be undone. The stock will be restored.",
+            confirmText: "Yes, Cancel Order",
+            onConfirm: () => confirmCancelOrder(orderId),
+        });
     };
 
     // Confirm cancel order
-    const confirmCancelOrder = async () => {
-        setShowCancelConfirm(false);
+    const confirmCancelOrder = async (orderId) => {
+        setConfirmDialog(null);
         setUpdatingStatus(true);
         try {
-            const response = await fetch(`${import.meta.env.VITE_API_URL}/orders/admin/cancel/${orderToCancel}`, {
+            const response = await fetch(`${API_URL}/orders/admin/cancel/${orderId}`, {
                 method: "PUT",
                 credentials: "include",
             });
@@ -165,7 +231,41 @@ const AdminOrders = () => {
             toast.error("Failed to cancel order");
         } finally {
             setUpdatingStatus(false);
-            setOrderToCancel(null);
+        }
+    };
+
+    // Returned parcel: the admin checked the items and added the stock back by hand
+    const handleStockChecked = (orderId) => {
+        setConfirmDialog({
+            title: "Stock checked",
+            message: "Have you checked the returned items and added the stock back in Inventory?",
+            warning: "The stock is NOT added automatically. Only confirm after you have done it.",
+            confirmText: "Yes, mark as checked",
+            onConfirm: () => confirmStockChecked(orderId),
+        });
+    };
+
+    const confirmStockChecked = async (orderId) => {
+        setConfirmDialog(null);
+        setUpdatingStatus(true);
+        try {
+            const response = await fetch(`${API_URL}/orders/admin/cancelled/${orderId}/stock-checked`, {
+                method: "PUT",
+                credentials: "include",
+            });
+            const data = await response.json();
+
+            if (data.success) {
+                toast.success("Marked as checked");
+                setSelectedOrder((prev) => (prev && prev.orderId === orderId ? { ...prev, stockToBeChecked: false } : prev));
+                fetchOrders();
+            } else {
+                toast.error(data.message || "Failed to update");
+            }
+        } catch (error) {
+            toast.error("Failed to update");
+        } finally {
+            setUpdatingStatus(false);
         }
     };
 
@@ -181,6 +281,17 @@ const AdminOrders = () => {
             day: "2-digit",
             month: "short",
             year: "numeric",
+        });
+    };
+
+    const formatDateTime = (dateString) => {
+        if (!dateString) return "-";
+        return new Date(dateString).toLocaleString("en-IN", {
+            day: "2-digit",
+            month: "short",
+            year: "numeric",
+            hour: "2-digit",
+            minute: "2-digit",
         });
     };
 
@@ -205,14 +316,54 @@ const AdminOrders = () => {
         return status.charAt(0).toUpperCase() + status.slice(1);
     };
 
-    // Check if cancel button should be shown (not delivered, not cancelled, not shipped)
-    const canShowCancelButton = (status) => {
-        return status !== "delivered" && status !== "cancelled" && status !== "shipped";
+    const customerEmailOf = (order) => order.customerEmail || order.userId?.email || "";
+
+    const isInShiprocket = (order) => Boolean(order.shipment?.shiprocketOrderId);
+
+    // GST is included in the price for new orders. Old orders had tax added on top.
+    const isTaxIncluded = (order) =>
+        Math.abs((order.total || 0) - ((order.subtotal || 0) + (order.shipping || 0))) < 0.01;
+
+    const paymentMethodLabel = (order) => (order.paymentMethod === "cod" ? "COD" : "Online");
+
+    // Check if cancel button should be shown (not delivered, not cancelled, not shipped, not yet in Shiprocket)
+    const canShowCancelButton = (order) => {
+        return !["delivered", "cancelled", "shipped"].includes(order.orderStatus) && !isInShiprocket(order);
     };
 
-    // Check if status select should be shown (not delivered, not cancelled)
-    const canShowStatusSelect = (status) => {
-        return status !== "delivered" && status !== "cancelled";
+    // Manual status select: not for delivered / cancelled orders, and not once Shiprocket manages the order
+    const canShowStatusSelect = (order) => {
+        return !["delivered", "cancelled"].includes(order.orderStatus) && !isInShiprocket(order);
+    };
+
+    // Status can only go forward; an unpaid online order cannot move past pending
+    const renderStatusOptions = (order) => {
+        const currentRank = STATUS_RANK[order.orderStatus] ?? 0;
+        const unpaidOnline = order.paymentMethod === "online" && order.paymentStatus !== "paid";
+
+        return manualStatuses.map((s) => (
+            <option
+                key={s.value}
+                value={s.value}
+                disabled={
+                    STATUS_RANK[s.value] < currentRank ||
+                    (unpaidOnline && s.value !== "pending" && s.value !== order.orderStatus)
+                }
+            >
+                {s.label}
+            </option>
+        ));
+    };
+
+    const renderShipmentSummary = (order) => {
+        const shipment = order.shipment || {};
+        if (!shipment.awbCode) return null;
+        return (
+            <small className="ao__shipment-mini">
+                {shipment.courierName ? `${shipment.courierName} | ` : ""}AWB {shipment.awbCode}
+                {shipment.statusLabel ? ` | ${shipment.statusLabel}` : ""}
+            </small>
+        );
     };
 
     return (
@@ -222,6 +373,18 @@ const AdminOrders = () => {
             <div className="ao__header">
                 <h1>Order Management</h1>
             </div>
+
+            {/* Shiprocket test / problem banners */}
+            {shippingConfig?.sandbox && (
+                <div className="ao__test-banner">
+                    <FiAlertTriangle /> TEST MODE: Shiprocket sandbox is active. Shipments created now are not real.
+                </div>
+            )}
+            {configError && (
+                <div className="ao__config-warning">
+                    <FiAlertTriangle /> {configError}
+                </div>
+            )}
 
             {/* Statistics Cards */}
             <div className="ao__stats-grid">
@@ -283,6 +446,7 @@ const AdminOrders = () => {
                         value={statusFilter}
                         onChange={(e) => {
                             setStatusFilter(e.target.value);
+                            setStockOnly(false);
                             setCurrentPage(1);
                         }}
                     >
@@ -293,6 +457,19 @@ const AdminOrders = () => {
                         ))}
                     </select>
                 </div>
+                {isCancelledView && (
+                    <label className="ao__stock-filter">
+                        <input
+                            type="checkbox"
+                            checked={stockOnly}
+                            onChange={(e) => {
+                                setStockOnly(e.target.checked);
+                                setCurrentPage(1);
+                            }}
+                        />
+                        Returned parcels waiting for stock check
+                    </label>
+                )}
                 <button className="ao__export-btn" onClick={() => toast.info("Export feature coming soon")}>
                     <FiDownload /> Export
                 </button>
@@ -322,6 +499,7 @@ const AdminOrders = () => {
                                     <th>Total</th>
                                     <th>Payment</th>
                                     <th>Status</th>
+                                    {isCancelledView && <th>Stock check</th>}
                                     <th>Actions</th>
                                 </tr>
                             </thead>
@@ -333,17 +511,32 @@ const AdminOrders = () => {
                                         <td>
                                             <div className="ao__customer-info">
                                                 <strong>{order.shippingAddress?.fullName}</strong>
-                                                <small>{order.userId?.email}</small>
+                                                <small>{customerEmailOf(order)}</small>
                                             </div>
                                         </td>
                                         <td className="ao__order-item">{order.items?.length || 0} items</td>
                                         <td className="ao__total-price">{formatPrice(order.total)}</td>
-                                        <td className="ao__order-payment">{order.paymentMethod === "cod" ? "COD" : "Online"}</td>
+                                        <td className="ao__order-payment">
+                                            {paymentMethodLabel(order)}
+                                            <small className={`ao__pay-status ao__pay-status--${order.paymentStatus}`}>
+                                                {order.paymentStatus}
+                                            </small>
+                                        </td>
                                         <td>
                                             <span className={`ao__status-badge ${getStatusBadge(order.orderStatus)}`}>
                                                 {getStatusLabel(order.orderStatus)}
                                             </span>
+                                            {renderShipmentSummary(order)}
                                         </td>
+                                        {isCancelledView && (
+                                            <td>
+                                                {order.stockToBeChecked ? (
+                                                    <span className="ao__stock-badge ao__stock-badge--check">Check stock</span>
+                                                ) : (
+                                                    <span className="ao__stock-badge">-</span>
+                                                )}
+                                            </td>
+                                        )}
                                         <td>
                                             <div className="ao__action-buttons">
                                                 <button
@@ -353,20 +546,28 @@ const AdminOrders = () => {
                                                 >
                                                     <FiEye />
                                                 </button>
-                                                {/* Status Select - Only for non-delivered, non-cancelled orders */}
-                                                {canShowStatusSelect(order.orderStatus) && (
+                                                {/* Status Select - only for orders that are not delivered, cancelled or managed by Shiprocket */}
+                                                {canShowStatusSelect(order) && (
                                                     <select
                                                         className="ao__status-select"
                                                         value={order.orderStatus}
                                                         onChange={(e) => handleUpdateStatus(order.orderId, e.target.value)}
                                                         disabled={updatingStatus}
                                                     >
-                                                        <option value="pending">Pending</option>
-                                                        <option value="confirmed">Confirmed</option>
-                                                        <option value="processing">Processing</option>
-                                                        <option value="shipped">Shipped</option>
-                                                        <option value="delivered">Delivered</option>
+                                                        {renderStatusOptions(order)}
                                                     </select>
+                                                )}
+                                                {!isCancelledView && isInShiprocket(order) && order.orderStatus !== "delivered" && (
+                                                    <span className="ao__managed-note">Managed by Shiprocket</span>
+                                                )}
+                                                {isCancelledView && order.stockToBeChecked && (
+                                                    <button
+                                                        className="ao__stock-btn"
+                                                        onClick={() => handleStockChecked(order.orderId)}
+                                                        disabled={updatingStatus}
+                                                    >
+                                                        Mark stock checked
+                                                    </button>
                                                 )}
                                             </div>
                                         </td>
@@ -433,7 +634,9 @@ const AdminOrders = () => {
                                     </div>
                                     <div className="ao__info-item">
                                         <span className="ao__info-label">Payment Method:</span>
-                                        <span className="ao__info-value">{selectedOrder.paymentMethod === "cod" ? "Cash on Delivery" : "Online Payment"}</span>
+                                        <span className="ao__info-value">
+                                            {selectedOrder.paymentMethod === "cod" ? "Cash on Delivery (old order)" : "Online Payment"}
+                                        </span>
                                     </div>
                                     <div className="ao__info-item">
                                         <span className="ao__info-label">Payment Status:</span>
@@ -441,6 +644,51 @@ const AdminOrders = () => {
                                     </div>
                                 </div>
                             </div>
+
+                            {/* Cancellation details (cancelled archive only) */}
+                            {selectedOrder.orderStatus === "cancelled" && (
+                                <div className="ao__info-section ao__cancel-info">
+                                    <h3>Cancellation</h3>
+                                    <div className="ao__info-grid">
+                                        <div className="ao__info-item">
+                                            <span className="ao__info-label">Cancelled on:</span>
+                                            <span className="ao__info-value">{formatDateTime(selectedOrder.cancelledAt)}</span>
+                                        </div>
+                                        <div className="ao__info-item">
+                                            <span className="ao__info-label">Cancelled by:</span>
+                                            <span className="ao__info-value">{selectedOrder.cancelledBy || "-"}</span>
+                                        </div>
+                                        <div className="ao__info-item">
+                                            <span className="ao__info-label">Reason:</span>
+                                            <span className="ao__info-value">{selectedOrder.cancelReason || "-"}</span>
+                                        </div>
+                                        {selectedOrder.shipment?.awbCode && (
+                                            <div className="ao__info-item">
+                                                <span className="ao__info-label">Shipment:</span>
+                                                <span className="ao__info-value">
+                                                    {selectedOrder.shipment.courierName || "Courier"} | AWB {selectedOrder.shipment.awbCode}
+                                                    {selectedOrder.shipment.statusLabel ? ` | ${selectedOrder.shipment.statusLabel}` : ""}
+                                                </span>
+                                            </div>
+                                        )}
+                                    </div>
+                                    {selectedOrder.stockToBeChecked && (
+                                        <div className="ao__stock-notice">
+                                            <p>
+                                                <FiAlertTriangle /> This parcel came back. Check the items and add the stock back in
+                                                Inventory yourself, then mark it as checked.
+                                            </p>
+                                            <button
+                                                className="ao__stock-btn"
+                                                onClick={() => handleStockChecked(selectedOrder.orderId)}
+                                                disabled={updatingStatus}
+                                            >
+                                                Mark stock checked
+                                            </button>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
 
                             {/* Customer Info */}
                             <div className="ao__info-section">
@@ -456,7 +704,7 @@ const AdminOrders = () => {
                                     </div>
                                     <div className="ao__info-item">
                                         <span className="ao__info-label">Email:</span>
-                                        <span className="ao__info-value">{selectedOrder.userId?.email}</span>
+                                        <span className="ao__info-value">{customerEmailOf(selectedOrder)}</span>
                                     </div>
                                 </div>
                             </div>
@@ -474,6 +722,17 @@ const AdminOrders = () => {
                                 </div>
                             </div>
 
+                            {/* Shipping (Shiprocket): active orders only. key = reset the panel when another order is opened */}
+                            {selectedOrder.orderStatus !== "cancelled" && (
+                                <ShippingPanel
+                                    key={selectedOrder._id}
+                                    order={selectedOrder}
+                                    config={shippingConfig}
+                                    configError={configError}
+                                    onReload={() => reloadOrder(selectedOrder.orderId)}
+                                />
+                            )}
+
                             {/* Order Items */}
                             <div className="ao__info-section">
                                 <h3>Order Items</h3>
@@ -483,6 +742,7 @@ const AdminOrders = () => {
                                             <tr>
                                                 <th>Product</th>
                                                 <th>Design</th>
+                                                <th>SKU</th>
                                                 <th>Qty</th>
                                                 <th>Price</th>
                                                 <th>Total</th>
@@ -498,6 +758,7 @@ const AdminOrders = () => {
                                                         </div>
                                                     </td>
                                                     <td>{item.designName}</td>
+                                                    <td>{item.sku || <span className="ao__sku-missing">No SKU</span>}</td>
                                                     <td>{item.quantity}</td>
                                                     <td>{formatPrice(item.sellingPrice)}</td>
                                                     <td>{formatPrice(item.sellingPrice * item.quantity)}</td>
@@ -527,7 +788,7 @@ const AdminOrders = () => {
                                         <span>{selectedOrder.shipping === 0 ? "Free" : formatPrice(selectedOrder.shipping)}</span>
                                     </div>
                                     <div className="ao__summary-row">
-                                        <span>Tax</span>
+                                        <span>{isTaxIncluded(selectedOrder) ? "GST (included in price)" : "Tax"}</span>
                                         <span>{formatPrice(selectedOrder.tax)}</span>
                                     </div>
                                     <div className="ao__summary-divider"></div>
@@ -540,32 +801,30 @@ const AdminOrders = () => {
                         </div>
 
                         <div className="ao__modal-footer">
-                            {/* Status Update Select - Only for non-delivered, non-cancelled orders */}
-                            {canShowStatusSelect(selectedOrder.orderStatus) && (
-                                <>
-                                    <select
-                                        className="ao__status-update-select"
-                                        value={selectedOrder.orderStatus}
-                                        onChange={(e) => handleUpdateStatus(selectedOrder.orderId, e.target.value)}
-                                        disabled={updatingStatus}
-                                    >
-                                        <option value="pending">Pending</option>
-                                        <option value="confirmed">Confirmed</option>
-                                        <option value="processing">Processing</option>
-                                        <option value="shipped">Shipped</option>
-                                        <option value="delivered">Delivered</option>
-                                    </select>
-                                    {/* Cancel Order Button - Only for non-shipped, non-delivered, non-cancelled orders */}
-                                    {canShowCancelButton(selectedOrder.orderStatus) && (
-                                        <button
-                                            className="ao__cancel-order-btn"
-                                            onClick={() => handleCancelOrder(selectedOrder.orderId)}
-                                            disabled={updatingStatus}
-                                        >
-                                            Cancel Order
-                                        </button>
-                                    )}
-                                </>
+                            {/* Status Update Select - only for orders that are not delivered, cancelled or managed by Shiprocket */}
+                            {canShowStatusSelect(selectedOrder) && (
+                                <select
+                                    className="ao__status-update-select"
+                                    value={selectedOrder.orderStatus}
+                                    onChange={(e) => handleUpdateStatus(selectedOrder.orderId, e.target.value)}
+                                    disabled={updatingStatus}
+                                >
+                                    {renderStatusOptions(selectedOrder)}
+                                </select>
+                            )}
+                            {isInShiprocket(selectedOrder) && selectedOrder.orderStatus !== "cancelled" && (
+                                <span className="ao__managed-note">Status is updated by Shiprocket</span>
+                            )}
+                            {/* Cancel Order Button - not for shipped, delivered, cancelled or orders already in Shiprocket
+                                (use Cancel Shipment in the Shipping section for those) */}
+                            {canShowCancelButton(selectedOrder) && (
+                                <button
+                                    className="ao__cancel-order-btn"
+                                    onClick={() => handleCancelOrder(selectedOrder.orderId)}
+                                    disabled={updatingStatus}
+                                >
+                                    Cancel Order
+                                </button>
                             )}
                             <button className="ao__close-modal-btn" onClick={() => setShowDetailModal(false)}>
                                 Close
@@ -575,31 +834,8 @@ const AdminOrders = () => {
                 </div>
             )}
 
-            {/* Custom Cancel Order Confirmation Modal */}
-            {showCancelConfirm && (
-                <div className="ao__confirm-overlay" onClick={() => setShowCancelConfirm(false)}>
-                    <div className="ao__confirm-modal" onClick={(e) => e.stopPropagation()}>
-                        <div className="ao__confirm-header">
-                            <h3>Cancel Order</h3>
-                            <button className="ao__confirm-close" onClick={() => setShowCancelConfirm(false)}>
-                                <FiX />
-                            </button>
-                        </div>
-                        <div className="ao__confirm-body">
-                            <p>Are you sure you want to cancel this order?</p>
-                            <p className="ao__confirm-warning">This action cannot be undone.</p>
-                        </div>
-                        <div className="ao__confirm-actions">
-                            <button className="ao__confirm-cancel" onClick={() => setShowCancelConfirm(false)}>
-                                No, Go Back
-                            </button>
-                            <button className="ao__confirm-proceed" onClick={confirmCancelOrder}>
-                                Yes, Cancel Order
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
+            {/* Custom confirmation pop-up (cancel order, stock checked) */}
+            <ConfirmDialog dialog={confirmDialog} onClose={() => setConfirmDialog(null)} busy={updatingStatus} />
         </div>
     );
 };

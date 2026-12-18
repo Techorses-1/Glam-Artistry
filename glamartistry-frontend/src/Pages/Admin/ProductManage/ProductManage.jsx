@@ -21,19 +21,22 @@ const ProductManage = () => {
 
     // Simple product state (for non-variation products)
     const [simpleProduct, setSimpleProduct] = useState({
+        sku: "",
         sellingPrice: "",
         originalPrice: "",
         images: []
     });
     const [simpleExistingImages, setSimpleExistingImages] = useState([]);
     const [simpleRemovedImages, setSimpleRemovedImages] = useState([]);
+    const [simpleVariationId, setSimpleVariationId] = useState(undefined);
 
     const [formData, setFormData] = useState({
         name: "", description: "", mainCategory: "", subCategory: "", thumbnail: null,
+        hsn: "", weight: "", gstRate: "18",
     });
     const [variations, setVariations] = useState([]);
     const [currentVariation, setCurrentVariation] = useState({
-        designName: "", sellingPrice: "", originalPrice: "", images: [],
+        designName: "", sku: "", sellingPrice: "", originalPrice: "", images: [],
     });
     const [editingVariationIndex, setEditingVariationIndex] = useState(null);
     const [isVariationModalOpen, setIsVariationModalOpen] = useState(false);
@@ -107,7 +110,10 @@ const ProductManage = () => {
                         description: fp.description || "",
                         mainCategory: fp.mainCategory || "",
                         subCategory: fp.subCategory || "",
-                        thumbnail: null
+                        thumbnail: null,
+                        hsn: fp.hsn || "",
+                        weight: fp.weight ? String(fp.weight) : "",
+                        gstRate: String(fp.gstRate ?? 18)
                     });
                     setSpecsList(fp.specifications ? Object.entries(fp.specifications).map(([key, value]) => ({ key, value })) : []);
 
@@ -118,7 +124,9 @@ const ProductManage = () => {
                         // Simple product mode
                         setIsVariationProduct(false);
                         const defaultVariation = fp.variations[0];
+                        setSimpleVariationId(defaultVariation.variationId);
                         setSimpleProduct({
+                            sku: defaultVariation.sku || "",
                             sellingPrice: defaultVariation.sellingPrice || "",
                             originalPrice: defaultVariation.originalPrice || "",
                             images: []
@@ -132,13 +140,14 @@ const ProductManage = () => {
                         setVariations(fp.variations?.map(v => ({
                             variationId: v.variationId,
                             designName: v.designName || "",
+                            sku: v.sku || "",
                             sellingPrice: v.sellingPrice || 0,
                             originalPrice: v.originalPrice || 0,
                             existingImages: v.images || [],
                             newImages: [],
                             removedImages: []
                         })) || []);
-                        setSimpleProduct({ sellingPrice: "", originalPrice: "", images: [] });
+                        setSimpleProduct({ sku: "", sellingPrice: "", originalPrice: "", images: [] });
                         setSimpleExistingImages([]);
                         setSimpleRemovedImages([]);
                     }
@@ -149,11 +158,11 @@ const ProductManage = () => {
             finally { setLoading(false); }
         } else {
             setEditingProduct(null);
-            setFormData({ name: "", description: "", mainCategory: "", subCategory: "", thumbnail: null });
+            setFormData({ name: "", description: "", mainCategory: "", subCategory: "", thumbnail: null, hsn: "", weight: "", gstRate: "18" });
             setVariations([]);
             setSpecsList([]);
             setIsVariationProduct(true);
-            setSimpleProduct({ sellingPrice: "", originalPrice: "", images: [] });
+            setSimpleProduct({ sku: "", sellingPrice: "", originalPrice: "", images: [] });
             setSimpleExistingImages([]);
             setSimpleRemovedImages([]);
             setIsModalOpen(true);
@@ -167,7 +176,7 @@ const ProductManage = () => {
         setSpecsList([]);
         setIsVariationProduct(true);
         setShowConvertModal(false);
-        setSimpleProduct({ sellingPrice: "", originalPrice: "", images: [] });
+        setSimpleProduct({ sku: "", sellingPrice: "", originalPrice: "", images: [] });
         setSimpleExistingImages([]);
         setSimpleRemovedImages([]);
     };
@@ -179,6 +188,8 @@ const ProductManage = () => {
 
         // Convert existing simple product data to first variation with EMPTY design name
         const firstVariation = {
+            variationId: simpleVariationId,
+            sku: simpleProduct.sku || "",
             designName: "",  // EMPTY - user must fill
             sellingPrice: simpleProduct.sellingPrice || 0,
             originalPrice: simpleProduct.originalPrice || 0,
@@ -188,7 +199,7 @@ const ProductManage = () => {
         };
 
         setVariations([firstVariation]);
-        setSimpleProduct({ sellingPrice: "", originalPrice: "", images: [] });
+        setSimpleProduct({ sku: "", sellingPrice: "", originalPrice: "", images: [] });
         setSimpleExistingImages([]);
         setSimpleRemovedImages([]);
 
@@ -201,6 +212,7 @@ const ProductManage = () => {
             setCurrentVariation({
                 variationId: variation.variationId,
                 designName: variation.designName,
+                sku: variation.sku || "",
                 sellingPrice: variation.sellingPrice,
                 originalPrice: variation.originalPrice,
                 images: [],
@@ -211,6 +223,7 @@ const ProductManage = () => {
             setCurrentVariation({
                 variationId: undefined,
                 designName: "",
+                sku: "",
                 sellingPrice: "",
                 originalPrice: "",
                 images: [],
@@ -223,7 +236,7 @@ const ProductManage = () => {
     const closeVariationModal = () => {
         setIsVariationModalOpen(false);
         setEditingVariationIndex(null);
-        setCurrentVariation({ designName: "", sellingPrice: "", originalPrice: "", images: [], existingImages: [] });
+        setCurrentVariation({ designName: "", sku: "", sellingPrice: "", originalPrice: "", images: [], existingImages: [] });
     };
 
     const handleVariationChange = (e) => setCurrentVariation({ ...currentVariation, [e.target.name]: e.target.value });
@@ -234,10 +247,15 @@ const ProductManage = () => {
         if (!currentVariation.designName.trim()) return toast.error("Design name is required");
         if (!currentVariation.sellingPrice) return toast.error("Selling price is required");
         if (!currentVariation.originalPrice) return toast.error("Original price is required");
+        const skuValue = (currentVariation.sku || "").trim().toUpperCase();
+        if (!skuValue) return toast.error("SKU is required");
+        const skuUsed = variations.some((v, i) => i !== editingVariationIndex && (v.sku || "").trim().toUpperCase() === skuValue);
+        if (skuUsed) return toast.error("This SKU is already used by another variation of this product");
 
         const vData = {
             variationId: currentVariation.variationId,
             designName: currentVariation.designName,
+            sku: skuValue,
             sellingPrice: Number(currentVariation.sellingPrice),
             originalPrice: Number(currentVariation.originalPrice),
             newImages: currentVariation.images || [],
@@ -279,12 +297,18 @@ const ProductManage = () => {
         if (!formData.mainCategory) return toast.error("Main category is required");
         if (!formData.subCategory) return toast.error("Sub category is required");
         if (!editingProduct && !formData.thumbnail) return toast.error("Thumbnail is required");
+        if (!/^\d{4,8}$/.test((formData.hsn || "").trim())) return toast.error("HSN code must be 4 to 8 digits");
+        if (formData.weight !== "" && !(Number(formData.weight) >= 0 && Number(formData.weight) <= 100)) return toast.error("Weight must be between 0 and 100 kg");
+        if (!(Number(formData.gstRate) >= 0 && Number(formData.gstRate) <= 28)) return toast.error("GST rate must be between 0 and 28");
 
         if (isVariationProduct) {
             if (variations.length === 0) return toast.error("At least one variation is required");
             const hasEmptyDesignName = variations.some(v => !v.designName.trim());
             if (hasEmptyDesignName) return toast.error("All variations must have a design name");
+            const hasEmptySku = variations.some(v => !(v.sku || "").trim());
+            if (hasEmptySku) return toast.error("All variations must have a SKU");
         } else {
+            if (!simpleProduct.sku.trim()) return toast.error("SKU is required");
             if (!simpleProduct.sellingPrice) return toast.error("Selling price is required");
             if (!simpleProduct.originalPrice) return toast.error("Original price is required");
         }
@@ -296,6 +320,9 @@ const ProductManage = () => {
             fd.append("description", formData.description);
             fd.append("mainCategory", formData.mainCategory);
             fd.append("subCategory", formData.subCategory);
+            fd.append("hsn", formData.hsn.trim());
+            fd.append("weight", formData.weight);
+            fd.append("gstRate", formData.gstRate);
 
             const specsObject = {};
             specsList.forEach(s => { if (s.key && s.value) specsObject[s.key] = s.value; });
@@ -308,6 +335,7 @@ const ProductManage = () => {
                 variationsForBackend = variations.map(v => ({
                     variationId: v.variationId || undefined,
                     designName: v.designName,
+                    sku: (v.sku || "").trim().toUpperCase(),
                     sellingPrice: v.sellingPrice,
                     originalPrice: v.originalPrice,
                     imagesCount: v.newImages?.length || 0,
@@ -323,6 +351,8 @@ const ProductManage = () => {
                 });
             } else {
                 variationsForBackend = [{
+                    variationId: editingProduct ? simpleVariationId : undefined,
+                    sku: simpleProduct.sku.trim().toUpperCase(),
                     designName: "default",
                     sellingPrice: Number(simpleProduct.sellingPrice),
                     originalPrice: Number(simpleProduct.originalPrice),
@@ -428,7 +458,12 @@ const ProductManage = () => {
                                         <td>
                                             <img src={product.thumbnail} alt={product.name} className="pm__thumb" />
                                         </td>
-                                        <td className="pm__name">{product.name}</td>
+                                        <td className="pm__name">
+                                            {product.name}
+                                            {product.variations?.some(v => !v.sku) && (
+                                                <span className="pm__badge pm__badge--warn" title="Edit this product and add a SKU before shipping"> No SKU</span>
+                                            )}
+                                        </td>
                                         <td>{cap(product.mainCategory)}</td>
                                         <td>{cap(product.subCategory)}</td>
                                         <td>
@@ -492,6 +527,31 @@ const ProductManage = () => {
                                             <option value="">Select Sub Category</option>
                                             {subCategories.map(cat => <option key={cat._id} value={cat.name}>{cap(cat.name)}</option>)}
                                         </select>
+                                    </div>
+                                </div>
+
+                                {/* SHIPPING / GST DETAILS */}
+                                <div className="pm__form-row">
+                                    <div className="pm__form-group">
+                                        <label>HSN Code *</label>
+                                        <input
+                                            type="text"
+                                            name="hsn"
+                                            inputMode="numeric"
+                                            maxLength={8}
+                                            value={formData.hsn}
+                                            onChange={(e) => setFormData({ ...formData, hsn: e.target.value.replace(/\D/g, "") })}
+                                            placeholder="e.g., 7013"
+                                            required
+                                        />
+                                    </div>
+                                    <div className="pm__form-group">
+                                        <label>Packed Weight (kg)</label>
+                                        <input type="number" name="weight" min="0" step="0.01" value={formData.weight} onChange={handleChange} placeholder="e.g., 0.5" />
+                                    </div>
+                                    <div className="pm__form-group">
+                                        <label>GST Rate (%) *</label>
+                                        <input type="number" name="gstRate" min="0" max="28" step="0.01" value={formData.gstRate} onChange={handleChange} required />
                                     </div>
                                 </div>
 
@@ -586,6 +646,7 @@ const ProductManage = () => {
                                                     <div key={idx} className="pm__variation-item">
                                                         <div className="pm__variation-info">
                                                             <strong>{v.designName || "(No name)"}</strong>
+                                                            <span>SKU: {v.sku || "-"}</span>
                                                             <span>₹{v.sellingPrice} / <s>₹{v.originalPrice}</s></span>
                                                             <span className="pm__img-count">{(v.existingImages?.length || 0) + (v.newImages?.length || 0)} images</span>
                                                         </div>
@@ -605,6 +666,17 @@ const ProductManage = () => {
                                     <div className="pm__simple-product">
                                         <div className="pm__simple-header">
                                             <label>Product Pricing & Images *</label>
+                                        </div>
+
+                                        <div className="pm__form-group">
+                                            <label>SKU *</label>
+                                            <input
+                                                type="text"
+                                                value={simpleProduct.sku}
+                                                onChange={(e) => setSimpleProduct({ ...simpleProduct, sku: e.target.value.toUpperCase() })}
+                                                placeholder="e.g., GLM-CUP-001"
+                                                required
+                                            />
                                         </div>
 
                                         <div className="pm__form-row">
@@ -683,6 +755,18 @@ const ProductManage = () => {
                             <div className="pm__form-group">
                                 <label>Design Name *</label>
                                 <input type="text" name="designName" value={currentVariation.designName} onChange={handleVariationChange} placeholder="e.g., Stars, Diamond, Heart" required />
+                            </div>
+
+                            <div className="pm__form-group">
+                                <label>SKU *</label>
+                                <input
+                                    type="text"
+                                    name="sku"
+                                    value={currentVariation.sku || ""}
+                                    onChange={(e) => setCurrentVariation({ ...currentVariation, sku: e.target.value.toUpperCase() })}
+                                    placeholder="e.g., GLM-CUP-STARS"
+                                    required
+                                />
                             </div>
 
                             <div className="pm__form-row">

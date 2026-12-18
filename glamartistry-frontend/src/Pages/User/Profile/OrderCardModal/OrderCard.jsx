@@ -1,6 +1,10 @@
 import React from "react";
 import { FiEye, FiStar } from "react-icons/fi";
 
+// Link to follow the parcel. Falls back to the Shiprocket tracking page built from the AWB.
+const getTrackUrl = (shipment) =>
+    shipment?.trackUrl || (shipment?.awbCode ? `https://shiprocket.co/tracking/${encodeURIComponent(shipment.awbCode)}` : "");
+
 const OrderCard = ({ order, onViewOrder, onWriteReview }) => {
     const formatDate = (dateString) => {
         return new Date(dateString).toLocaleDateString("en-IN", {
@@ -27,6 +31,9 @@ const OrderCard = ({ order, onViewOrder, onWriteReview }) => {
     const getStatusLabel = (status) => {
         return status.charAt(0).toUpperCase() + status.slice(1);
     };
+
+    const shipment = order.shipment || {};
+    const trackUrl = getTrackUrl(shipment);
 
     // Check if order is delivered (can write review for first product)
     const canWriteReview = order.orderStatus === "delivered";
@@ -61,6 +68,21 @@ const OrderCard = ({ order, onViewOrder, onWriteReview }) => {
                     </div>
                 )}
             </div>
+
+            {/* Courier details (shown once the parcel is handed to a courier) */}
+            {shipment.awbCode && (
+                <div className="oc__shipment">
+                    <span className="oc__shipment-courier">
+                        {shipment.courierName || "Courier"} | AWB {shipment.awbCode}
+                    </span>
+                    {shipment.statusLabel && <span className="oc__shipment-status">{shipment.statusLabel}</span>}
+                    {trackUrl && (
+                        <a className="oc__track-btn" href={trackUrl} target="_blank" rel="noopener noreferrer">
+                            Track Order
+                        </a>
+                    )}
+                </div>
+            )}
 
             <div className="oc__footer">
                 <div className="oc__total">

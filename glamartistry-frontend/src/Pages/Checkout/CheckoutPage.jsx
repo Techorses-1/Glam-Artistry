@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { toast, ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
@@ -14,7 +14,23 @@ import {
     FiTrash2,
     FiX,
 } from "react-icons/fi";
+import { calculateTotals, POLICY_NOTE } from "../../utils/orderPricing"; // adjust the path if your folders differ
 import "./CheckoutPage.scss";
+
+// TEMPORARY bridge: COD is removed. It only shows while VITE_ALLOW_COD=true is set
+// (and ALLOW_COD=true on the backend), until online payment (Razorpay) is live.
+const ALLOW_COD = import.meta.env.VITE_ALLOW_COD === "true";
+
+// Indian mobile number (last 10 digits, starts with 6-9) and 6 digit pincode
+const isValidPhone = (phone) => /^[6-9]\d{9}$/.test(String(phone || "").replace(/\D/g, "").slice(-10));
+const isValidPincode = (pincode) => /^\d{6}$/.test(String(pincode || "").trim());
+
+// Returns a message when the address cannot be used for delivery, otherwise ""
+const getAddressProblem = (address) => {
+    if (!isValidPhone(address.phone)) return "Please enter a valid 10 digit mobile number";
+    if (!isValidPincode(address.pincode)) return "Please enter a valid 6 digit pincode";
+    return "";
+};
 
 const CheckoutPage = () => {
     const navigate = useNavigate();
@@ -25,7 +41,9 @@ const CheckoutPage = () => {
     const [cartItems, setCartItems] = useState([]);
     const [addresses, setAddresses] = useState([]);
     const [selectedAddress, setSelectedAddress] = useState(null);
-    const [selectedPayment, setSelectedPayment] = useState("cod");
+    // null = nothing can be selected yet (online payment is coming soon)
+    const [selectedPayment, setSelectedPayment] = useState(ALLOW_COD ? "cod" : null);
+    const placingRef = useRef(false); // blocks a second click on Place Order
     const [showSuccessModal, setShowSuccessModal] = useState(false);
     const [orderId, setOrderId] = useState(null);
     const [showAddressModal, setShowAddressModal] = useState(false);
@@ -52,9 +70,10 @@ const CheckoutPage = () => {
         subtotal: 0,
         totalSavings: 0,
         shipping: 0,
-        tax: 0,
+        gstIncluded: 0,
         total: 0,
         originalTotal: 0,
+        amountForFreeShipping: 0,
     });
 
     // Check authentication
@@ -124,27 +143,19 @@ const CheckoutPage = () => {
     };
 
     // Calculate order summary
+    // Prices already include GST (it is shown as "included", never added on top).
+    // Shipping: Rs 100, free above Rs 1500. The server recalculates the real total when the order is placed.
     const calculateSummary = (items) => {
-        let subtotal = 0;
-        let originalTotal = 0;
-
-        items.forEach(item => {
-            subtotal += item.sellingPrice * item.quantity;
-            originalTotal += item.originalPrice * item.quantity;
-        });
-
-        const totalSavings = originalTotal - subtotal;
-        const shipping = 50; // FREE SHIPPING
-        const tax = subtotal * 0.18; // 5% GST
-        const total = subtotal + shipping + tax;
+        const totals = calculateTotals(items);
 
         setOrderSummary({
-            subtotal,
-            totalSavings,
-            shipping,
-            tax,
-            total,
-            originalTotal,
+            subtotal: totals.subtotal,
+            totalSavings: totals.savings,
+            shipping: totals.shipping,
+            gstIncluded: totals.gstIncluded,
+            total: totals.total,
+            originalTotal: totals.originalTotal,
+            amountForFreeShipping: totals.amountForFreeShipping,
         });
     };
 
@@ -184,6 +195,13 @@ const CheckoutPage = () => {
     // Save new address and auto-select it
     const handleSaveAddress = async (e) => {
         e.preventDefault();
+
+        const addressProblem = getAddressProblem(addressForm);
+        if (addressProblem) {
+            toast.error(addressProblem);
+            return;
+        }
+
         setLoading(true);
 
         const url = editingAddress
@@ -298,11 +316,27 @@ const CheckoutPage = () => {
 
     // Place order with REAL API
     const handlePlaceOrder = async () => {
+        if (placingRef.current) return;
+
+        if (!selectedPayment) {
+            toast.error("Online payment is not available yet. Please try again later.");
+            return;
+        }
+
         if (!selectedAddress) {
             toast.error("Please select a delivery address");
             return;
         }
 
+        // old saved addresses may have a wrong phone number or pincode
+        const addressProblem = getAddressProblem(selectedAddress);
+        if (addressProblem) {
+            toast.error(`${addressProblem}. Please edit the address.`);
+            setCurrentStep(2);
+            return;
+        }
+
+        placingRef.current = true;
         setLoading(true);
 
         // Prepare order items
@@ -360,6 +394,7 @@ const CheckoutPage = () => {
             console.error("Place order error:", error);
             toast.error("Failed to place order. Please try again.");
         } finally {
+            placingRef.current = false;
             setLoading(false);
         }
     };
@@ -487,16 +522,16 @@ const CheckoutPage = () => {
                                         <span>- {formatPrice(orderSummary.totalSavings)}</span>
                                     </div>
                                     <div className="breakdown-row">
-                                        <span>Subtotal</span>
+                                        <span>Subtotal (GST included)</span>
                                         <span>{formatPrice(orderSummary.subtotal)}</span>
                                     </div>
                                     <div className="breakdown-row">
                                         <span>Shipping</span>
-                                        <span>₹50</span>
+                                        <span>{orderSummary.shipping === 0 ? "Free" : formatPrice(orderSummary.shipping)}</span>
                                     </div>
-                                    <div className="breakdown-row">
-                                        <span>Tax (GST 18%)</span>
-                                        <span>{formatPrice(orderSummary.tax)}</span>
+                                    <div className="breakdown-row gst-included">
+                                        <span>Includes GST</span>
+                                        <span>{formatPrice(orderSummary.gstIncluded)}</span>
                                     </div>
                                     <div className="breakdown-divider"></div>
                                     <div className="breakdown-row total">
@@ -504,6 +539,13 @@ const CheckoutPage = () => {
                                         <span>{formatPrice(orderSummary.total)}</span>
                                     </div>
                                 </div>
+
+                                {orderSummary.amountForFreeShipping > 0 && (
+                                    <p className="free-shipping-hint">
+                                        Add {formatPrice(orderSummary.amountForFreeShipping)} more to get free shipping
+                                    </p>
+                                )}
+                                <p className="policy-note">{POLICY_NOTE}</p>
 
                                 <div className="step-actions">
                                     <button className="btn-next" onClick={handleNextStep}>
@@ -588,27 +630,32 @@ const CheckoutPage = () => {
                                 <h2>Select Payment Method</h2>
 
                                 <div className="payment-methods-grid">
-                                    <div
-                                        className={`payment-option ${selectedPayment === "cod" ? "selected" : ""}`}
-                                        onClick={() => setSelectedPayment("cod")}
-                                    >
-                                        <div className="payment-radio">
-                                            <div className={`radio-circle ${selectedPayment === "cod" ? "selected" : ""}`}>
-                                                {selectedPayment === "cod" && <div className="radio-dot"></div>}
+                                    {/* TEMPORARY: COD is removed. Shown only while VITE_ALLOW_COD=true */}
+                                    {ALLOW_COD && (
+                                        <div
+                                            className={`payment-option ${selectedPayment === "cod" ? "selected" : ""}`}
+                                            onClick={() => setSelectedPayment("cod")}
+                                        >
+                                            <div className="payment-radio">
+                                                <div className={`radio-circle ${selectedPayment === "cod" ? "selected" : ""}`}>
+                                                    {selectedPayment === "cod" && <div className="radio-dot"></div>}
+                                                </div>
+                                            </div>
+                                            <div className="payment-icon">
+                                                <FiTruck />
+                                            </div>
+                                            <div className="payment-info">
+                                                <h4>Cash on Delivery</h4>
+                                                <p>Pay when you receive</p>
+                                            </div>
+                                            <div className="payment-status">
+                                                <span className="available-badge">Available</span>
                                             </div>
                                         </div>
-                                        <div className="payment-icon">
-                                            <FiTruck />
-                                        </div>
-                                        <div className="payment-info">
-                                            <h4>Cash on Delivery</h4>
-                                            <p>Pay when you receive</p>
-                                        </div>
-                                        <div className="payment-status">
-                                            <span className="available-badge">Available</span>
-                                        </div>
-                                    </div>
+                                    )}
 
+                                    {/* RAZORPAY: when online payment is ready, replace these two "Coming Soon" cards with a
+                                        selectable "Pay Online" option that sets selectedPayment to "online" */}
                                     <div className="payment-option disabled">
                                         <div className="payment-icon">
                                             <FiCreditCard />
@@ -636,6 +683,12 @@ const CheckoutPage = () => {
                                     </div>
                                 </div>
 
+                                {!ALLOW_COD && (
+                                    <p className="payment-unavailable">
+                                        Online payment (card / UPI) is coming soon. Orders can be placed as soon as it is available.
+                                    </p>
+                                )}
+
                                 {/* Order Summary Sidebar */}
                                 <div className="payment-summary">
                                     <div className="summary-card">
@@ -646,18 +699,21 @@ const CheckoutPage = () => {
                                         </div>
                                         <div className="summary-row">
                                             <span>Shipping</span>
-                                            <span>₹50</span>
+                                            <span>{orderSummary.shipping === 0 ? "Free" : formatPrice(orderSummary.shipping)}</span>
                                         </div>
-                                        <div className="summary-row">
-                                            <span>Tax (GST 18%)</span>
-                                            <span>{formatPrice(orderSummary.tax)}</span>
+                                        <div className="summary-row gst-included">
+                                            <span>Includes GST</span>
+                                            <span>{formatPrice(orderSummary.gstIncluded)}</span>
                                         </div>
                                         <div className="summary-divider"></div>
                                         <div className="summary-row total">
                                             <span>Total to Pay</span>
                                             <span>{formatPrice(orderSummary.total)}</span>
                                         </div>
-                                        <p className="payment-note">*Cash on Delivery only for now</p>
+                                        <p className="payment-note">
+                                            {ALLOW_COD ? "*Cash on Delivery is available for now" : "*Online payment is coming soon"}
+                                        </p>
+                                        <p className="policy-note">{POLICY_NOTE}</p>
                                     </div>
                                 </div>
 
@@ -665,7 +721,7 @@ const CheckoutPage = () => {
                                     <button className="btn-prev" onClick={handlePrevStep}>
                                         <FiChevronLeft /> Back
                                     </button>
-                                    <button className="btn-place-order" onClick={handlePlaceOrder} disabled={loading}>
+                                    <button className="btn-place-order" onClick={handlePlaceOrder} disabled={loading || !selectedPayment}>
                                         {loading ? "Placing Order..." : "Place Order"}
                                     </button>
                                 </div>
@@ -703,6 +759,9 @@ const CheckoutPage = () => {
                                         <input
                                             type="tel"
                                             name="phone"
+                                            inputMode="tel"
+                                            maxLength={15}
+                                            placeholder="10 digit mobile number"
                                             value={addressForm.phone}
                                             onChange={handleAddressFormChange}
                                             required
@@ -760,6 +819,9 @@ const CheckoutPage = () => {
                                         <input
                                             type="text"
                                             name="pincode"
+                                            inputMode="numeric"
+                                            maxLength={6}
+                                            placeholder="6 digit pincode"
                                             value={addressForm.pincode}
                                             onChange={handleAddressFormChange}
                                             required

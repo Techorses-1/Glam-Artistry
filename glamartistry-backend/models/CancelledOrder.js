@@ -1,16 +1,11 @@
+/**
+ * Path: backend/models/CancelledOrder.js
+ * CHANGES: shared item schema (+sku, hsn, taxRate), customerEmail, shipment (Shiprocket) details,
+ *          stockToBeChecked flag for returned parcels.
+ */
 const mongoose = require("mongoose");
-
-const orderItemSchema = new mongoose.Schema({
-    productId: { type: String, required: true },
-    productName: { type: String, required: true },
-    variationId: { type: String, required: true },
-    designName: { type: String, required: true },
-    quantity: { type: Number, required: true, min: 1 },
-    sellingPrice: { type: Number, required: true },
-    originalPrice: { type: Number, required: true },
-    thumbnail: { type: String, required: true },
-    subCategory: { type: String, required: true },
-});
+const orderItemSchema = require("./schemas/orderItemSchema");
+const shipmentSchema = require("./schemas/shipmentSchema");
 
 const shippingAddressSchema = new mongoose.Schema({
     fullName: { type: String, required: true },
@@ -31,9 +26,10 @@ const cancelledOrderSchema = new mongoose.Schema({
         required: true,
         index: true,
     },
+    customerEmail: { type: String, default: "", lowercase: true, trim: true },
     items: [orderItemSchema],
     shippingAddress: shippingAddressSchema,
-    paymentMethod: { type: String, enum: ["cod", "online"], default: "cod" },
+    paymentMethod: { type: String, enum: ["cod", "online"], default: "online" },
     paymentStatus: { type: String, enum: ["pending", "paid", "failed"], default: "pending" },
     orderStatus: { type: String, default: "cancelled" },
     subtotal: { type: Number, required: true },
@@ -43,11 +39,21 @@ const cancelledOrderSchema = new mongoose.Schema({
     total: { type: Number, required: true },
     orderDate: { type: Date, required: true },
 
+    shipment: { type: shipmentSchema, default: () => ({}) },
+
     cancelledAt: { type: Date, default: Date.now },
     cancelledBy: { type: String, default: "system" },
     cancelReason: { type: String, default: "" },
     originalCreatedAt: { type: Date },
     originalUpdatedAt: { type: Date },
+
+    // Returned parcel (RTO): stock is NOT added back automatically.
+    // true = admin still has to check the items and add the stock back by hand.
+    stockToBeChecked: { type: Boolean, default: false },
+    stockCheckedAt: { type: Date, default: null },
 }, { timestamps: true });
+
+cancelledOrderSchema.index({ stockToBeChecked: 1 });
+cancelledOrderSchema.index({ "shipment.awbCode": 1 }, { sparse: true });
 
 module.exports = mongoose.model("CancelledOrder", cancelledOrderSchema);

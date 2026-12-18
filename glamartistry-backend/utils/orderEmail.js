@@ -40,7 +40,7 @@ const sendOrderConfirmationToUser = async (order, userEmail, userName) => {
                     <p><strong>Subtotal:</strong> ₹${order.subtotal.toFixed(2)}</p>
                     ${order.savings > 0 ? `<p><strong>Savings:</strong> -₹${order.savings.toFixed(2)}</p>` : ''}
                     <p><strong>Shipping:</strong> ${order.shipping === 0 ? "Free" : `₹${order.shipping.toFixed(2)}`}</p>
-                    <p><strong>Tax (GST 18%):</strong> ₹${order.tax.toFixed(2)}</p>
+                    <p><strong>GST included (18%):</strong> ₹${order.tax.toFixed(2)}</p>
                     <h3><strong>Total:</strong> ₹${order.total.toFixed(2)}</h3>
                 </div>
                 
@@ -106,7 +106,7 @@ const sendOrderNotificationToAdmin = async (order) => {
                 <div style="text-align: right;">
                     <p><strong>Subtotal:</strong> ₹${order.subtotal.toFixed(2)}</p>
                     <p><strong>Shipping:</strong> ${order.shipping === 0 ? "Free" : `₹${order.shipping.toFixed(2)}`}</p>
-                    <p><strong>Tax:</strong> ₹${order.tax.toFixed(2)}</p>
+                    <p><strong>GST included:</strong> ₹${order.tax.toFixed(2)}</p>
                     <h3><strong>Total:</strong> ₹${order.total.toFixed(2)}</h3>
                 </div>
                 
@@ -170,7 +170,7 @@ const sendOrderStatusUpdateEmail = async (order, userEmail, userName, newStatus)
                         <p><strong>Subtotal:</strong> ₹${order.subtotal.toFixed(2)}</p>
                         ${order.savings > 0 ? `<p><strong>Savings:</strong> -₹${order.savings.toFixed(2)}</p>` : ''}
                         <p><strong>Shipping:</strong> ${order.shipping === 0 ? "Free" : `₹${order.shipping.toFixed(2)}`}</p>
-                        <p><strong>Tax (GST 18%):</strong> ₹${order.tax.toFixed(2)}</p>
+                        <p><strong>GST included (18%):</strong> ₹${order.tax.toFixed(2)}</p>
                         <h3><strong>Total:</strong> ₹${order.total.toFixed(2)}</h3>
                     </div>
                     
@@ -208,6 +208,22 @@ const sendOrderStatusUpdateEmail = async (order, userEmail, userName, newStatus)
 
         const message = statusMessages[newStatus] || `Your order status has been updated to ${newStatus}.`;
 
+        // SHIPPED: add courier, AWB (tracking number) and tracking link when Shiprocket details exist
+        let trackingHtml = "";
+        const shipment = order.shipment;
+        if (newStatus === "shipped" && shipment && shipment.awbCode) {
+            const trackUrl = shipment.trackUrl || `https://shiprocket.co/tracking/${encodeURIComponent(shipment.awbCode)}`;
+            trackingHtml = `
+                <div style="background: #f5f5f5; border-radius: 8px; padding: 12px 16px; margin: 12px 0;">
+                    ${shipment.courierName ? `<p style="margin: 4px 0;"><strong>Courier:</strong> ${shipment.courierName}</p>` : ""}
+                    <p style="margin: 4px 0;"><strong>Tracking number (AWB):</strong> ${shipment.awbCode}</p>
+                </div>
+                <p style="text-align: center; margin: 16px 0;">
+                    <a href="${trackUrl}" style="background: #2b2664; color: #ffffff; padding: 10px 22px; border-radius: 6px; text-decoration: none; font-weight: bold;">Track your order</a>
+                </p>
+            `;
+        }
+
         const emailHtml = `
             <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e0e0e0; border-radius: 10px;">
                 <h2 style="color: #2b2664; text-align: center;">Order Status Update</h2>
@@ -217,6 +233,7 @@ const sendOrderStatusUpdateEmail = async (order, userEmail, userName, newStatus)
                 <p><strong>Order ID:</strong> ${order.orderId}</p>
                 <p><strong>New Status:</strong> <span style="color: #2b2664; font-weight: bold; text-transform: uppercase;">${newStatus}</span></p>
                 <p><strong>Total:</strong> ₹${order.total.toFixed(2)}</p>
+                ${trackingHtml}
                 <hr style="border: none; border-top: 1px solid #e0e0e0;">
                 <p style="font-size: 12px; color: #888; text-align: center;">Glam Artistry - Thank you for shopping with us!</p>
             </div>
