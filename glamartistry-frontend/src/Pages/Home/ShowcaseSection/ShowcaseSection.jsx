@@ -5,13 +5,17 @@ import { Autoplay } from "swiper/modules";
 import "swiper/css";
 import { FiChevronLeft, FiChevronRight, FiArrowUpRight } from "react-icons/fi";
 import { motion, useInView } from "framer-motion";
-import { useNavigate } from "react-router-dom";
+// TEMP: product navigation disabled
+// import { useNavigate } from "react-router-dom";
 
 import about from "../../../assets/home/about/about.jpg";
 import about1 from "../../../assets/home/about/about1.jpg";
 import about2 from "../../../assets/home/about/about2.jpg";
 
 const DESKTOP_QUERY = "(min-width: 993px)";
+
+// TEMP: both cards open this link for now
+const TEMP_BUY_LINK = "https://www.amazon.in/dp/B0HX45CBTN";
 
 const COLLECTIONS = [
     { id: "christmas", label: "Christmas Collection", image: about2, slug: "secret-santa-gift-box" },
@@ -77,13 +81,20 @@ const Card = ({ item, onNavigate }) => (
 const ShowcaseSection = () => {
     const sectionRef = useRef(null);
     const swiperRef = useRef(null);
-    const navigate = useNavigate();
+    // TEMP: product navigation disabled
+    // const navigate = useNavigate();
     const isInView = useInView(sectionRef, { once: true, amount: 0.2 });
     const isDesktop = useIsDesktop();
 
-    const handleNavigate = (slug) => {
-        if (!slug) return;
-        navigate(`/product/${slug}`);
+    // TEMP: original product page logic, uncomment later
+    // const handleNavigate = (slug) => {
+    //     if (!slug) return;
+    //     navigate(`/product/${slug}`);
+    // };
+
+    // TEMP: open Amazon buy link in a new tab
+    const handleNavigate = () => {
+        window.open(TEMP_BUY_LINK, "_blank", "noopener,noreferrer");
     };
 
     return (

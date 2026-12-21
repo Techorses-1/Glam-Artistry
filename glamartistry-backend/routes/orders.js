@@ -13,6 +13,7 @@
  *    unpaid online orders cannot move past "pending"
  *  - Admin search is regex-safe, page size capped
  *  - NEW: returned-parcel list helpers (stockToBeChecked)
+ *  - Customer routes (my-orders, single order) hide internal shipment data (courier charge, Shiprocket ids, documents)
  */
 const express = require("express");
 const router = express.Router();
@@ -35,6 +36,24 @@ const {
 } = require("../utils/orderEmail");
 
 const ALLOW_COD = process.env.ALLOW_COD === "true";
+
+// TEST ONLY. Lets the checkout "Test Payment" option place an order that is already marked paid,
+// so the shipping flow can be tested before Razorpay is live. Keep this OFF on the real site.
+const ALLOW_TEST_PAYMENT = process.env.ALLOW_TEST_PAYMENT === "true";
+
+// Customers must not see our internal shipping data (what the courier costs us, Shiprocket ids, documents).
+// They still get: courier name, AWB, shipment status, tracking link and dates.
+const CUSTOMER_HIDDEN_FIELDS = [
+    "-shipment.courierCharge",
+    "-shipment.courierId",
+    "-shipment.shiprocketOrderId",
+    "-shipment.shipmentId",
+    "-shipment.parcel",
+    "-shipment.pickupTokenNumber",
+    "-shipment.labelUrl",
+    "-shipment.invoiceUrl",
+    "-shipment.manifestUrl",
+].join(" ");
 
 const escapeRegex = (text) => String(text).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -137,6 +156,7 @@ const archiveCancelledOrder = async (order, changedBy, cancelReason = "") => {
             shippingAddress: order.shippingAddress,
             paymentMethod: order.paymentMethod,
             paymentStatus: order.paymentStatus,
+            testPayment: order.testPayment,
             orderStatus: "cancelled",
             subtotal: order.subtotal,
             savings: order.savings,
@@ -208,14 +228,19 @@ const validateShippingAddress = (input) => {
 // ========== CREATE ORDER ==========
 router.post("/create", authUser, async (req, res) => {
     try {
-        const { items, shippingAddress, paymentMethod, orderType } = req.body;
+        const { items, shippingAddress, paymentMethod, orderType, testPayment } = req.body;
+        const wantsTestPayment = testPayment === true;
 
         if (!Array.isArray(items) || items.length === 0) {
             return res.status(400).json({ success: false, message: "No items in order" });
         }
 
+        if (wantsTestPayment && !ALLOW_TEST_PAYMENT) {
+            return res.status(400).json({ success: false, message: "Test payment is not enabled on this server." });
+        }
+
         // Online payment only. COD works only while ALLOW_COD=true (temporary).
-        const method = paymentMethod === "cod" ? "cod" : "online";
+        const method = wantsTestPayment ? "online" : paymentMethod === "cod" ? "cod" : "online";
         if (method === "cod" && !ALLOW_COD) {
             return res.status(400).json({
                 success: false,
@@ -299,7 +324,9 @@ router.post("/create", authUser, async (req, res) => {
             items: verifiedItems,
             shippingAddress: address,
             paymentMethod: method,
-            paymentStatus: "pending", // becomes "paid" only after the payment is verified on the server
+            // becomes "paid" only after the payment is verified on the server (TEST payment: paid straight away)
+            paymentStatus: wantsTestPayment ? "paid" : "pending",
+            testPayment: wantsTestPayment,
             orderStatus: "pending",
             subtotal,
             savings,
@@ -309,6 +336,10 @@ router.post("/create", authUser, async (req, res) => {
         });
 
         await order.save();
+
+        if (wantsTestPayment) {
+            console.warn(`[TEST PAYMENT] Order ${order.orderId} was marked paid without a real payment.`);
+        }
 
         // Atomic stock deduction. If it fails (someone took the last item first), the order is removed.
         try {
@@ -348,7 +379,9 @@ router.post("/create", authUser, async (req, res) => {
 // ========== GET USER'S ORDERS ==========
 router.get("/my-orders", authUser, async (req, res) => {
     try {
-        const orders = await Order.find({ userId: req.user.id }).sort({ orderDate: -1 });
+        const orders = await Order.find({ userId: req.user.id })
+            .select(CUSTOMER_HIDDEN_FIELDS)
+            .sort({ orderDate: -1 });
         res.json({ success: true, data: orders, count: orders.length });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
@@ -358,7 +391,7 @@ router.get("/my-orders", authUser, async (req, res) => {
 // ========== GET SINGLE ORDER ==========
 router.get("/:orderId", authUser, async (req, res) => {
     try {
-        const order = await Order.findOne({ orderId: req.params.orderId });
+        const order = await Order.findOne({ orderId: req.params.orderId }).select(CUSTOMER_HIDDEN_FIELDS);
         if (!order) {
             return res.status(404).json({ success: false, message: "Order not found" });
         }

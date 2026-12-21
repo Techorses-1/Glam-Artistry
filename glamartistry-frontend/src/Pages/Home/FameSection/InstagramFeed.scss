@@ -1,0 +1,334 @@
+/* ─── WRAPPER ─── */
+.insta-feed {
+    width: 90%;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+/* ─── SLIDER ─── */
+.insta-slider {
+    position: relative;
+    width: 100%;
+    padding: 0 64px;
+    /* gutter so the arrow buttons sit outside the images */
+
+    .swiper {
+        width: 100%;
+        overflow: hidden;
+        padding: 6px 0;
+    }
+
+    @media (max-width: 992px) {
+        padding: 0;
+    }
+}
+
+/* ─── CARD ─── */
+.insta-card {
+    position: relative;
+    display: block;
+    aspect-ratio: 1 / 1;
+    overflow: hidden;
+    border-radius: 8px;
+    background: #eaf3f3;
+    color: #fff;
+    text-decoration: none;
+    transition: transform 0.45s cubic-bezier(0.25, 0.46, 0.45, 0.94),
+        box-shadow 0.45s ease;
+
+    img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+        transition: transform 0.7s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+    }
+
+    /* Dark fade on hover */
+    &::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(to top, rgba(43, 38, 100, 0.8), transparent 65%);
+        opacity: 0;
+        transition: opacity 0.4s ease;
+    }
+
+    /* Inner frame on hover */
+    &::before {
+        content: "";
+        position: absolute;
+        inset: 12px;
+        z-index: 2;
+        border: 1.5px solid rgba(255, 255, 255, 0.85);
+        border-radius: 6px;
+        opacity: 0;
+        transform: scale(1.06);
+        pointer-events: none;
+        transition: opacity 0.4s ease, transform 0.4s ease;
+    }
+
+    &:hover {
+        transform: translateY(-6px);
+        box-shadow: 0 14px 28px rgba(43, 38, 100, 0.22);
+
+        img {
+            transform: scale(1.1);
+        }
+
+        &::after {
+            opacity: 1;
+        }
+
+        &::before {
+            opacity: 1;
+            transform: scale(1);
+        }
+
+        .insta-card__meta {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        .insta-card__badge {
+            background: #2b2664;
+            color: #fff;
+            transform: scale(1.1);
+        }
+    }
+
+    &:focus-visible {
+        outline: 2px solid #2b2664;
+        outline-offset: 2px;
+    }
+}
+
+/* Reel / carousel badge */
+.insta-card__badge {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    z-index: 3;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.92);
+    color: #2b2664;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.18);
+    transition: background-color 0.3s ease, color 0.3s ease, transform 0.3s ease;
+
+    svg {
+        font-size: 16px;
+    }
+}
+
+/* Caption + call to action, slides up on hover */
+.insta-card__meta {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 3;
+    padding: 22px 22px 24px;
+    opacity: 0;
+    transform: translateY(14px);
+    transition: opacity 0.4s ease, transform 0.4s ease;
+
+    p {
+        margin: 0 0 10px;
+        font-family: "Content", sans-serif;
+        font-size: 14px;
+        line-height: 1.5;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+    }
+
+    @media (hover: none) {
+        display: none;
+    }
+}
+
+.insta-card__cta {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: #fff;
+    color: #1a1a2e;
+    padding: 7px 16px;
+    border-radius: 30px;
+    font-family: "Content", sans-serif;
+    font-weight: 600;
+    font-size: 13px;
+    letter-spacing: 0.4px;
+
+    svg {
+        font-size: 15px;
+    }
+}
+
+/* ─── ARROW BUTTONS ─── */
+.insta-prev,
+.insta-next {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 10;
+    width: 48px;
+    height: 48px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: #fff;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+    transition: all 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+
+    svg {
+        font-size: 24px;
+        color: #2b2664;
+        stroke-width: 2.2px;
+        transition: transform 0.3s ease, color 0.3s ease;
+    }
+
+    &:hover {
+        background: #2b2664;
+        transform: translateY(-50%) scale(1.1);
+
+        svg {
+            color: #fff;
+        }
+    }
+
+    &:active {
+        transform: translateY(-50%) scale(0.95);
+    }
+}
+
+.insta-prev {
+    left: 0;
+
+    /* Arrow nudges in its own direction on hover */
+    &:hover svg {
+        transform: translateX(-3px);
+    }
+
+    @media (max-width: 992px) {
+        left: 10px;
+    }
+}
+
+.insta-next {
+    right: 0;
+
+    &:hover svg {
+        transform: translateX(3px);
+    }
+
+    @media (max-width: 992px) {
+        right: 10px;
+    }
+}
+
+/* On tablet and mobile the buttons sit on top of the images, so keep them smaller */
+@media (max-width: 992px) {
+
+    .insta-prev,
+    .insta-next {
+        width: 40px;
+        height: 40px;
+
+        svg {
+            font-size: 20px;
+        }
+    }
+}
+
+/* ─── FOLLOW BUTTON ─── */
+.insta-follow {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 28px;
+    padding: 12px 28px;
+    border: 1.5px solid #2b2664;
+    border-radius: 30px;
+    color: #2b2664;
+    text-decoration: none;
+    font-family: "Content", sans-serif;
+    font-weight: 600;
+    font-size: 15px;
+    letter-spacing: 0.5px;
+    transition: background-color 0.3s ease, color 0.3s ease, transform 0.3s ease,
+        box-shadow 0.3s ease;
+
+    svg {
+        font-size: 18px;
+        transition: transform 0.3s ease;
+    }
+
+    &:hover {
+        background: #2b2664;
+        color: #fff;
+        transform: translateY(-3px);
+        box-shadow: 0 10px 20px rgba(43, 38, 100, 0.25);
+
+        svg:last-child {
+            transform: translate(3px, -3px);
+        }
+    }
+
+    &:focus-visible {
+        outline: 2px solid #2b2664;
+        outline-offset: 3px;
+    }
+}
+
+/* ─── LOADING ─── */
+.insta-skeleton {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 16px;
+    padding: 0 64px;
+
+    div {
+        aspect-ratio: 1 / 1;
+        border-radius: 8px;
+        background: linear-gradient(100deg, #eaf3f3 30%, #f6fbfb 50%, #eaf3f3 70%);
+        background-size: 200% 100%;
+        animation: insta-shimmer 1.4s linear infinite;
+    }
+
+    @media (max-width: 992px) {
+        grid-template-columns: repeat(2, 1fr);
+        padding: 0;
+    }
+
+    @media (max-width: 576px) {
+        grid-template-columns: 1fr;
+
+        div:nth-child(n + 2) {
+            display: none;
+        }
+    }
+}
+
+@keyframes insta-shimmer {
+    from {
+        background-position: 200% 0;
+    }
+
+    to {
+        background-position: -200% 0;
+    }
+}

@@ -93,6 +93,7 @@ async function cancelOrderFully(order, options = {}) {
             shippingAddress: claimed.shippingAddress,
             paymentMethod: claimed.paymentMethod,
             paymentStatus: claimed.paymentStatus,
+            testPayment: claimed.testPayment,
             orderStatus: "cancelled",
             subtotal: claimed.subtotal,
             savings: claimed.savings,

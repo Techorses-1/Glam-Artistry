@@ -1,21 +1,11 @@
 import React from "react";
 import "./FameSection.scss";
-import { Swiper, SwiperSlide } from "swiper/react";
-import { Autoplay, Pagination } from "swiper/modules";
 import { motion, useInView } from "framer-motion";
-import "swiper/css";
-import "swiper/css/pagination";
+import InstagramFeed from "./InstagramFeed";
 
 // Import logos
 import amazonLogo from "../../../assets/home/logos/amazon.png";
 import flipkartLogo from "../../../assets/home/logos/flipkart.png";
-
-const images = [
-  "https://images.unsplash.com/photo-1547592180-85f173990554?q=80&w=800",
-  "https://images.unsplash.com/photo-1504674900247-0877df9cc836?q=80&w=800",
-  "https://images.unsplash.com/photo-1551024601-bec78aea704b?q=80&w=800",
-  "https://images.unsplash.com/photo-1504674900247-0877df9cc836?q=80&w=800",
-];
 
 const logos = [
   { name: "Amazon", logo: amazonLogo, backgroundColor: "#FFFFFF" },
@@ -39,26 +29,6 @@ const FameSection = () => {
       transition: {
         duration: 0.7,
         ease: [0.25, 0.46, 0.45, 0.94]
-      }
-    }
-  };
-
-  const cardVariants = {
-    hidden: { opacity: 0, scale: 0.9 },
-    visible: (i) => ({
-      opacity: 1,
-      scale: 1,
-      transition: {
-        duration: 0.6,
-        delay: i * 0.1,
-        ease: "easeOut"
-      }
-    }),
-    hover: {
-      scale: 1.03,
-      transition: {
-        duration: 0.3,
-        ease: "easeOut"
       }
     }
   };
@@ -104,46 +74,8 @@ const FameSection = () => {
         Join The Fame
       </motion.h2>
 
-      {/* DESKTOP GRID */}
-      <div className="fame-grid">
-        {images.map((img, i) => (
-          <motion.div
-            className="fame-card"
-            key={i}
-            custom={i}
-            variants={cardVariants}
-            initial="hidden"
-            animate={isInView ? "visible" : "hidden"}
-            whileHover="hover"
-          >
-            <img src={img} alt="fame" loading="lazy" />
-          </motion.div>
-        ))}
-      </div>
-
-      {/* MOBILE / TABLET SLIDER */}
-      <div className="fame-slider">
-        <Swiper
-          modules={[Autoplay, Pagination]}
-          spaceBetween={15}
-          slidesPerView={2}
-          autoplay={{ delay: 5000 }}
-          pagination={{ clickable: true }}
-          breakpoints={{ 768: { slidesPerView: 3 } }}
-        >
-          {images.map((img, i) => (
-            <SwiperSlide key={i}>
-              <motion.div
-                className="fame-card"
-                whileHover={{ scale: 1.03 }}
-                transition={{ duration: 0.3 }}
-              >
-                <img src={img} alt="fame" />
-              </motion.div>
-            </SwiperSlide>
-          ))}
-        </Swiper>
-      </div>
+      {/* INSTAGRAM FEED SLIDER (live from backend) */}
+      <InstagramFeed />
 
       {/* BOTTOM SECTION */}
       <motion.div

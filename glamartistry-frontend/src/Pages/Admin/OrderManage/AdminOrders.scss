@@ -958,3 +958,479 @@ $transition: all 0.22s ease;
         }
     }
 }
+
+
+/* ═══════════ EXTRA STYLES ═══════════ */
+
+/* ─── BANNERS ─── */
+.ao__test-banner,
+.ao__config-warning {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 16px;
+    margin-bottom: 16px;
+    border-radius: $radius-sm;
+    font-size: 13px;
+
+    svg {
+        flex-shrink: 0;
+        font-size: 16px;
+    }
+}
+
+.ao__test-banner {
+    background: rgba($warning, 0.1);
+    border: 1px solid rgba($warning, 0.35);
+    color: $warning;
+}
+
+.ao__config-warning {
+    background: rgba($danger, 0.08);
+    border: 1px solid rgba($danger, 0.3);
+    color: $danger;
+}
+
+/* ─── TABLE EXTRAS ─── */
+.ao__stock-filter {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    cursor: pointer;
+
+    input {
+        accent-color: $brand;
+    }
+}
+
+.ao__pay-status {
+    display: block;
+    margin-top: 4px;
+    font-size: 11px;
+    text-transform: capitalize;
+    color: $muted;
+
+    &--paid { color: $success; }
+    &--pending { color: $warning; }
+    &--failed { color: $danger; }
+    &--refunded { color: $info; }
+}
+
+.ao__shipment-mini {
+    display: block;
+    margin-top: 6px;
+    max-width: 220px;
+    font-size: 11px;
+    line-height: 1.4;
+    color: $muted;
+}
+
+.ao__stock-badge {
+    display: inline-block;
+    font-size: 12px;
+    color: $muted;
+
+    &--check {
+        padding: 4px 12px;
+        border-radius: 20px;
+        font-weight: 600;
+        background: rgba($warning, 0.1);
+        color: $warning;
+    }
+}
+
+.ao__managed-note {
+    font-size: 11px;
+    font-style: italic;
+    color: $muted;
+}
+
+.ao__stock-btn {
+    padding: 7px 14px;
+    background: $white;
+    border: 1px solid $brand;
+    border-radius: $radius-sm;
+    font-family: "Content", sans-serif;
+    font-size: 12px;
+    color: $brand;
+    cursor: pointer;
+    transition: $transition;
+
+    &:hover:not(:disabled) {
+        background: $brand;
+        color: $white;
+    }
+
+    &:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+    }
+}
+
+.ao__sku-missing {
+    font-size: 12px;
+    color: $danger;
+}
+
+/* ─── CANCELLATION ─── */
+.ao__cancel-info h3 {
+    border-bottom-color: $danger;
+}
+
+.ao__stock-notice {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 12px;
+    padding: 12px 16px;
+    background: rgba($warning, 0.08);
+    border: 1px solid rgba($warning, 0.3);
+    border-radius: $radius-sm;
+
+    p {
+        margin: 0;
+        font-size: 13px;
+        line-height: 1.5;
+        color: $warning;
+    }
+
+    .ao__stock-btn {
+        flex-shrink: 0;
+    }
+}
+
+/* ─── SHIPPING PANEL ─── */
+.ao__ship-header {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 16px;
+
+    h3 {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        margin: 0;
+    }
+}
+
+.ao__ship-badge {
+    display: inline-block;
+    padding: 2px 10px;
+    border-radius: 20px;
+    font-size: 10px;
+    font-style: normal;
+    font-weight: 600;
+    background: rgba($brand-secondary, 0.12);
+    color: $brand-secondary;
+
+    &--test {
+        background: rgba($warning, 0.12);
+        color: $warning;
+    }
+
+    &--rec {
+        background: rgba($brand, 0.1);
+        color: $brand;
+    }
+}
+
+.ao__ship-pickup {
+    margin: 0 0 12px;
+    font-size: 13px;
+    color: $text-light;
+}
+
+.ao__ship-alert {
+    margin: 0 0 12px;
+    padding: 10px 14px;
+    border-radius: $radius-sm;
+    font-size: 13px;
+    line-height: 1.5;
+
+    svg {
+        vertical-align: -2px;
+        margin-right: 4px;
+    }
+
+    &--error {
+        background: rgba($danger, 0.08);
+        color: $danger;
+    }
+
+    &--warn {
+        background: rgba($warning, 0.1);
+        color: $warning;
+    }
+
+    &--info {
+        background: rgba($info, 0.08);
+        color: darken($info, 15%);
+    }
+}
+
+.ao__ship-pickup .ao__ship-alert {
+    display: inline-block;
+    margin: 6px 0 0;
+    padding: 4px 10px;
+    font-size: 12px;
+}
+
+.ao__ship-warnings {
+    list-style: none;
+    margin: 0 0 12px;
+    padding: 10px 14px;
+    background: rgba($warning, 0.1);
+    border-radius: $radius-sm;
+    font-size: 13px;
+    color: $warning;
+
+    li {
+        padding: 3px 0;
+    }
+}
+
+.ao__ship-links,
+.ao__ship-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 12px;
+}
+
+.ao__ship-link,
+.ao__ship-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 9px 16px;
+    background: $white;
+    border: 1.5px solid $border;
+    border-radius: $radius-sm;
+    font-family: "Content", sans-serif;
+    font-size: 13px;
+    color: $text;
+    text-decoration: none;
+    cursor: pointer;
+    transition: $transition;
+
+    &:hover:not(:disabled) {
+        border-color: $brand;
+        color: $brand;
+    }
+
+    &:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+    }
+}
+
+.ao__ship-btn--primary {
+    background: $brand;
+    border-color: $brand;
+    color: $white;
+
+    &:hover:not(:disabled) {
+        background: $brand-dark;
+        color: $white;
+    }
+}
+
+.ao__ship-btn--danger {
+    border-color: $danger;
+    color: $danger;
+
+    &:hover:not(:disabled) {
+        background: $danger;
+        border-color: $danger;
+        color: $white;
+    }
+}
+
+.ao__ship-form {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+}
+
+.ao__ship-field {
+    span {
+        display: block;
+        margin-bottom: 6px;
+        font-size: 12px;
+        font-weight: 600;
+        color: $text-light;
+    }
+
+    input {
+        width: 100%;
+        box-sizing: border-box;
+        padding: 9px 12px;
+        border: 1.5px solid $border;
+        border-radius: $radius-sm;
+        font-family: "Content", sans-serif;
+        font-size: 13px;
+
+        &:focus {
+            outline: none;
+            border-color: $brand;
+        }
+    }
+}
+
+.ao__ship-hint {
+    margin: 8px 0;
+    font-size: 12px;
+    color: $muted;
+}
+
+.ao__couriers {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 16px;
+}
+
+.ao__courier {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 16px;
+    background: $bg-light;
+    border: 1px solid transparent;
+    border-radius: $radius-sm;
+    cursor: pointer;
+    transition: $transition;
+
+    input {
+        accent-color: $brand;
+    }
+
+    &--selected {
+        background: rgba($brand, 0.08);
+        border-color: $brand;
+    }
+}
+
+.ao__courier-main {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: 13px;
+}
+
+.ao__courier-meta {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    font-size: 12px;
+    color: $muted;
+}
+
+.ao__courier-rate {
+    font-size: 15px;
+    font-weight: 700;
+    color: $brand;
+}
+
+.ao__ship-tracking {
+    margin-top: 16px;
+    padding: 14px 16px;
+    background: $bg-light;
+    border-radius: $radius-sm;
+    font-size: 13px;
+
+    p {
+        margin: 0;
+    }
+
+    ul {
+        list-style: none;
+        margin: 10px 0 0;
+        padding: 0 0 0 12px;
+        border-left: 2px solid $brand;
+    }
+
+    li {
+        padding: 4px 0;
+        color: $text-light;
+
+        span {
+            display: block;
+            font-size: 11px;
+            color: $muted;
+        }
+    }
+}
+
+/* ─── CONFIRM DIALOG EXTRAS ─── */
+.ao__confirm-details {
+    list-style: none;
+    margin: 0 0 12px;
+    padding: 12px;
+    background: $bg-light;
+    border-radius: $radius-sm;
+    font-size: 13px;
+    text-align: left;
+    color: $text-light;
+
+    li {
+        padding: 3px 0;
+    }
+}
+
+.ao__confirm-actions .ao__confirm-proceed:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+/* ─── EXTRA RESPONSIVE ─── */
+@media (max-width: 992px) {
+    .ao__ship-form {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+@media (max-width: 768px) {
+    .ao__stock-notice {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .ao__action-buttons .ao__stock-btn {
+        width: 100%;
+    }
+}
+
+@media (max-width: 480px) {
+    .ao__test-banner,
+    .ao__config-warning,
+    .ao__ship-alert {
+        font-size: 12px;
+    }
+
+    .ao__ship-form {
+        grid-template-columns: 1fr;
+    }
+
+    .ao__ship-links,
+    .ao__ship-actions {
+        flex-direction: column;
+    }
+
+    .ao__courier {
+        flex-wrap: wrap;
+    }
+
+    .ao__courier-meta {
+        width: 100%;
+        align-items: flex-start;
+        padding-left: 25px;
+    }
+}

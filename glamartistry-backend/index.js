@@ -60,6 +60,10 @@ const contactRoutes = require("./routes/contact");
 const adminShippingRoutes = require("./routes/shipping/adminShipping");
 const shiprocketWebhookRoutes = require("./routes/shipping/shiprocketWebhook");
 
+//INSTAGRAM FEED
+const instagramRoutes = require("./instagram/instagram.routes");
+const { startInstagramJobs } = require("./instagram/instagram.cron");
+
 // ================= API ROUTES =================
 app.use("/admin", adminRoutes);
 app.use("/categories", categoryRoutes);
@@ -79,6 +83,9 @@ app.use("/contact", contactRoutes);
 //SHIPPING ROUTES
 app.use("/admin/shipping", adminShippingRoutes);
 app.use("/shiprocket", shiprocketWebhookRoutes);
+
+//INSTAGRAM FEED ROUTE
+app.use("/instagram", instagramRoutes);
 
 // ================= TEST ROUTE =================
 app.get("/", (req, res) => {
@@ -102,6 +109,9 @@ app.use((err, req, res, next) => {
         message: err.message || "Something went wrong!",
     });
 });
+
+// ================= INSTAGRAM CRON JOBS =================
+startInstagramJobs();
 
 // ================= SERVER =================
 const PORT = process.env.PORT || 3070;

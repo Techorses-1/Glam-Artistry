@@ -36,6 +36,7 @@ const orderSchema = new mongoose.Schema({
     // "cod" stays in the list only so OLD orders remain valid. New orders are online only.
     paymentMethod: { type: String, enum: ["cod", "online"], default: "online" },
     paymentStatus: { type: String, enum: ["pending", "paid", "failed"], default: "pending" },
+    testPayment: { type: Boolean, default: false }, // TEST ONLY: marked paid without real money (see ALLOW_TEST_PAYMENT)
     orderStatus: {
         type: String,
         enum: ["pending", "confirmed", "processing", "shipped", "delivered", "cancelled"],

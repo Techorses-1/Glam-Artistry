@@ -90,6 +90,10 @@ function shippingProblem(order) {
     if (order.paymentStatus !== "paid") {
         return "Payment has not been received for this order yet";
     }
+    // a TEST payment order must never create a real shipment on the live Shiprocket account
+    if (order.testPayment && !shiprocket.isSandbox()) {
+        return "This order was placed with the TEST payment, so it cannot be shipped on the live Shiprocket account";
+    }
     if (!["confirmed", "processing"].includes(order.orderStatus)) {
         return `Only confirmed orders can be shipped. Current status: ${order.orderStatus}`;
     }

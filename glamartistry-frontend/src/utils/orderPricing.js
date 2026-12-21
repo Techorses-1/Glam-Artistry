@@ -6,8 +6,8 @@
  * - Shipping Rs 100, free when the items total is MORE than Rs 1500.
  * The server always recalculates the real total when the order is placed.
  */
-export const SHIPPING_CHARGE = 100;
-export const FREE_SHIPPING_ABOVE = 1500;
+export const SHIPPING_CHARGE = 5;
+export const FREE_SHIPPING_ABOVE = 1;
 export const DEFAULT_GST_RATE = 18;
 
 export const POLICY_NOTE = "No refund and no exchange. Orders can be cancelled only before dispatch.";

@@ -14,6 +14,10 @@ import CartSidebar from "../Cart/CartSidebar";
 import ProductReviewModal from "./ProductReviewModal/ProductReviewModal";
 import RelatedProducts from "./RelatedProducts/RelatedProducts";
 
+// TEMP: these products are sold through Amazon for now
+const TEMP_BUY_LINK = "https://www.amazon.in/dp/B0HX45CBTN";
+const TEMP_BUY_SLUGS = ["secret-santa-gift-box", "new-year-collection"];
+
 const ProductPage = () => {
     // 🔧 FIX: Rename to `identifier` — it can be slug OR productId now
     const { productId: identifier } = useParams();
@@ -211,6 +215,10 @@ const ProductPage = () => {
 
     const allVariations = product?.variations || [];
 
+    // TEMP: true only for the two collection products
+    const isTempBuy =
+        TEMP_BUY_SLUGS.includes(identifier) || TEMP_BUY_SLUGS.includes(product?.slug);
+
     // Sticky columns: the shorter column sticks, the taller one scrolls
     useEffect(() => {
         if (loading || !product) return;
@@ -332,6 +340,12 @@ const ProductPage = () => {
     };
 
     const handleBuyNow = () => {
+        // TEMP: open Amazon for the collection products
+        if (isTempBuy) {
+            window.open(TEMP_BUY_LINK, "_blank", "noopener,noreferrer");
+            return;
+        }
+
         if (!selectedVariation) {
             toast.error("Please select a variation");
             return;
@@ -528,19 +542,22 @@ const ProductPage = () => {
                             )}
                         </div>
 
-                        <div className={`stock-status ${stockStatus}`}>
-                            {inventoryLoading ? (
-                                <span className="stock-checking">⏳ Checking stock...</span>
-                            ) : stockStatus === "out-of-stock" ? (
-                                <span className="stock-out">❌ Out of Stock</span>
-                            ) : stockStatus === "low-stock" ? (
-                                <span className="stock-low">⚠️ Low Stock</span>
-                            ) : stockStatus === "in-stock" ? (
-                                <span className="stock-in">✅ In Stock</span>
-                            ) : (
-                                <span className="stock-checking">⏳ Checking stock...</span>
-                            )}
-                        </div>
+                        {/* TEMP: stock status hidden for collection products */}
+                        {!isTempBuy && (
+                            <div className={`stock-status ${stockStatus}`}>
+                                {inventoryLoading ? (
+                                    <span className="stock-checking">⏳ Checking stock...</span>
+                                ) : stockStatus === "out-of-stock" ? (
+                                    <span className="stock-out">❌ Out of Stock</span>
+                                ) : stockStatus === "low-stock" ? (
+                                    <span className="stock-low">⚠️ Low Stock</span>
+                                ) : stockStatus === "in-stock" ? (
+                                    <span className="stock-in">✅ In Stock</span>
+                                ) : (
+                                    <span className="stock-checking">⏳ Checking stock...</span>
+                                )}
+                            </div>
+                        )}
 
                         {allVariations.length > 1 && (
                             <div className="variation-section">
@@ -559,43 +576,49 @@ const ProductPage = () => {
                             </div>
                         )}
 
-                        <div className="quantity-section">
-                            <h3>Quantity</h3>
-                            <div className="quantity-selector">
-                                <button
-                                    className="qty-btn"
-                                    onClick={() => handleQuantityChange(-1)}
-                                    disabled={!isInStock || quantity <= 1}
-                                >
-                                    -
-                                </button>
-                                <span className="qty-value">{isInStock ? quantity : 0}</span>
-                                <button
-                                    className="qty-btn"
-                                    onClick={() => handleQuantityChange(1)}
-                                    disabled={!isInStock || quantity >= maxStock}
-                                >
-                                    +
-                                </button>
+                        {/* TEMP: quantity hidden for collection products */}
+                        {!isTempBuy && (
+                            <div className="quantity-section">
+                                <h3>Quantity</h3>
+                                <div className="quantity-selector">
+                                    <button
+                                        className="qty-btn"
+                                        onClick={() => handleQuantityChange(-1)}
+                                        disabled={!isInStock || quantity <= 1}
+                                    >
+                                        -
+                                    </button>
+                                    <span className="qty-value">{isInStock ? quantity : 0}</span>
+                                    <button
+                                        className="qty-btn"
+                                        onClick={() => handleQuantityChange(1)}
+                                        disabled={!isInStock || quantity >= maxStock}
+                                    >
+                                        +
+                                    </button>
+                                </div>
                             </div>
-                        </div>
+                        )}
 
                         <div className="action-buttons">
+                            {/* TEMP: no cart for collection products */}
+                            {!isTempBuy && (
+                                <button
+                                    className={`add-to-cart-btn ${!canPurchase ? "disabled" : ""}`}
+                                    onClick={handleAddToCart}
+                                    disabled={!canPurchase}
+                                >
+                                    <FiShoppingCart />
+                                    {!isInStock ? "Out of Stock" : "Add to Cart"}
+                                </button>
+                            )}
                             <button
-                                className={`add-to-cart-btn ${!canPurchase ? "disabled" : ""}`}
-                                onClick={handleAddToCart}
-                                disabled={!canPurchase}
-                            >
-                                <FiShoppingCart />
-                                {!isInStock ? "Out of Stock" : "Add to Cart"}
-                            </button>
-                            <button
-                                className={`buy-now-btn ${!canPurchase ? "disabled" : ""}`}
+                                className={`buy-now-btn ${!isTempBuy && !canPurchase ? "disabled" : ""}`}
                                 onClick={handleBuyNow}
-                                disabled={!canPurchase}
+                                disabled={!isTempBuy && !canPurchase}
                             >
                                 <FiZap />
-                                {!isInStock ? "Out of Stock" : "Buy Now"}
+                                {isTempBuy || isInStock ? "Buy Now" : "Out of Stock"}
                             </button>
                             <button
                                 className={`wishlist-btn ${isInWishlist ? "active" : ""}`}

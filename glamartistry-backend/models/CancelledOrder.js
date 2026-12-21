@@ -31,6 +31,7 @@ const cancelledOrderSchema = new mongoose.Schema({
     shippingAddress: shippingAddressSchema,
     paymentMethod: { type: String, enum: ["cod", "online"], default: "online" },
     paymentStatus: { type: String, enum: ["pending", "paid", "failed"], default: "pending" },
+    testPayment: { type: Boolean, default: false },
     orderStatus: { type: String, default: "cancelled" },
     subtotal: { type: Number, required: true },
     savings: { type: Number, default: 0 },

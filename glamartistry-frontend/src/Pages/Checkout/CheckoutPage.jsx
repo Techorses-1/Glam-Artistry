@@ -21,6 +21,11 @@ import "./CheckoutPage.scss";
 // (and ALLOW_COD=true on the backend), until online payment (Razorpay) is live.
 const ALLOW_COD = import.meta.env.VITE_ALLOW_COD === "true";
 
+// TEST ONLY: shows a "Test Payment" option that places the order already marked as paid, so the shipping flow
+// can be tested before Razorpay is live. Needs VITE_TEST_PAYMENT=true here AND ALLOW_TEST_PAYMENT=true on the backend.
+// Never switch it on for the real site.
+const TEST_PAYMENT = import.meta.env.VITE_TEST_PAYMENT === "true";
+
 // Indian mobile number (last 10 digits, starts with 6-9) and 6 digit pincode
 const isValidPhone = (phone) => /^[6-9]\d{9}$/.test(String(phone || "").replace(/\D/g, "").slice(-10));
 const isValidPincode = (pincode) => /^\d{6}$/.test(String(pincode || "").trim());
@@ -42,7 +47,7 @@ const CheckoutPage = () => {
     const [addresses, setAddresses] = useState([]);
     const [selectedAddress, setSelectedAddress] = useState(null);
     // null = nothing can be selected yet (online payment is coming soon)
-    const [selectedPayment, setSelectedPayment] = useState(ALLOW_COD ? "cod" : null);
+    const [selectedPayment, setSelectedPayment] = useState(TEST_PAYMENT ? "test" : ALLOW_COD ? "cod" : null);
     const placingRef = useRef(false); // blocks a second click on Place Order
     const [showSuccessModal, setShowSuccessModal] = useState(false);
     const [orderId, setOrderId] = useState(null);
@@ -369,7 +374,9 @@ const CheckoutPage = () => {
                 body: JSON.stringify({
                     items: orderItems,
                     shippingAddress,
-                    paymentMethod: selectedPayment,
+                    // the Test Payment option is sent as an online payment flagged as a test
+                    paymentMethod: selectedPayment === "test" ? "online" : selectedPayment,
+                    testPayment: selectedPayment === "test",
                     orderType,
                 }),
             });
@@ -629,7 +636,37 @@ const CheckoutPage = () => {
                             <div className="step-panel payment-panel">
                                 <h2>Select Payment Method</h2>
 
+                                {TEST_PAYMENT && (
+                                    <p className="test-payment-warning">
+                                        TEST MODE: the Test Payment option marks the order as paid without taking any money. Do not use it on the real site.
+                                    </p>
+                                )}
+
                                 <div className="payment-methods-grid">
+                                    {/* TEST ONLY: shown while VITE_TEST_PAYMENT=true */}
+                                    {TEST_PAYMENT && (
+                                        <div
+                                            className={`payment-option ${selectedPayment === "test" ? "selected" : ""}`}
+                                            onClick={() => setSelectedPayment("test")}
+                                        >
+                                            <div className="payment-radio">
+                                                <div className={`radio-circle ${selectedPayment === "test" ? "selected" : ""}`}>
+                                                    {selectedPayment === "test" && <div className="radio-dot"></div>}
+                                                </div>
+                                            </div>
+                                            <div className="payment-icon">
+                                                <FiCreditCard />
+                                            </div>
+                                            <div className="payment-info">
+                                                <h4>Test Payment</h4>
+                                                <p>For testing only. The order is marked as paid.</p>
+                                            </div>
+                                            <div className="payment-status">
+                                                <span className="test-badge">TEST ONLY</span>
+                                            </div>
+                                        </div>
+                                    )}
+
                                     {/* TEMPORARY: COD is removed. Shown only while VITE_ALLOW_COD=true */}
                                     {ALLOW_COD && (
                                         <div
@@ -683,7 +720,7 @@ const CheckoutPage = () => {
                                     </div>
                                 </div>
 
-                                {!ALLOW_COD && (
+                                {!ALLOW_COD && !TEST_PAYMENT && (
                                     <p className="payment-unavailable">
                                         Online payment (card / UPI) is coming soon. Orders can be placed as soon as it is available.
                                     </p>
@@ -711,7 +748,11 @@ const CheckoutPage = () => {
                                             <span>{formatPrice(orderSummary.total)}</span>
                                         </div>
                                         <p className="payment-note">
-                                            {ALLOW_COD ? "*Cash on Delivery is available for now" : "*Online payment is coming soon"}
+                                            {TEST_PAYMENT
+                                                ? "*Test payment is on (testing only)"
+                                                : ALLOW_COD
+                                                    ? "*Cash on Delivery is available for now"
+                                                    : "*Online payment is coming soon"}
                                         </p>
                                         <p className="policy-note">{POLICY_NOTE}</p>
                                     </div>

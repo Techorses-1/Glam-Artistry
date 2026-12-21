@@ -970,3 +970,109 @@ $transition: all 0.22s ease;
     background: $brand;
     border-radius: 4px;
 }
+
+
+/* ========== EXTRA: GST, SHIPPING HINT, POLICY NOTE ========== */
+.price-breakdown .breakdown-row.gst-included,
+.payment-summary .summary-card .summary-row.gst-included {
+    padding-top: 0;
+    font-size: 12px;
+    color: $text-light;
+}
+
+.free-shipping-hint {
+    margin: 12px 0 0;
+    padding: 10px 16px;
+    background: $brand-light;
+    border: 1px dashed rgba($brand, 0.35);
+    border-radius: $radius-sm;
+    font-size: 13px;
+    color: $brand;
+    text-align: center;
+}
+
+.policy-note {
+    margin: 12px 0 0;
+    font-size: 12px;
+    line-height: 1.6;
+    color: $text-light;
+    text-align: center;
+}
+
+/* ========== EXTRA: TEST MODE & PAYMENT UNAVAILABLE ========== */
+.test-payment-warning,
+.payment-unavailable {
+    padding: 12px 16px;
+    border-radius: $radius-sm;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.test-payment-warning {
+    margin: 0 0 20px;
+    background: rgba($danger, 0.08);
+    border: 1px solid rgba($danger, 0.3);
+    color: $danger;
+}
+
+.payment-unavailable {
+    margin: -12px 0 24px;
+    background: $brand-light;
+    border: 1px solid rgba($brand, 0.2);
+    color: $brand;
+    text-align: center;
+}
+
+.payment-option .payment-status .test-badge {
+    display: inline-block;
+    background: $danger;
+    color: $white;
+    padding: 4px 12px;
+    border-radius: 20px;
+    font-size: 11px;
+}
+
+/* ========== EXTRA: RESPONSIVE ========== */
+@media (max-width: 992px) {
+    .free-shipping-hint,
+    .test-payment-warning,
+    .payment-unavailable {
+        font-size: 12.5px;
+    }
+}
+
+@media (max-width: 768px) {
+    .free-shipping-hint,
+    .test-payment-warning,
+    .payment-unavailable {
+        padding: 10px 12px;
+        font-size: 12px;
+    }
+
+    .test-payment-warning {
+        margin-bottom: 16px;
+    }
+
+    .payment-unavailable {
+        margin: -20px 0 20px;
+    }
+}
+
+@media (max-width: 480px) {
+    .price-breakdown .breakdown-row.gst-included,
+    .payment-summary .summary-card .summary-row.gst-included,
+    .policy-note {
+        font-size: 11px;
+    }
+
+    .free-shipping-hint,
+    .test-payment-warning,
+    .payment-unavailable {
+        font-size: 11.5px;
+    }
+
+    .payment-option .payment-status .test-badge {
+        padding: 3px 10px;
+        font-size: 10px;
+    }
+}
