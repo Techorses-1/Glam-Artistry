@@ -89,7 +89,7 @@ app.use("/instagram", instagramRoutes);
 
 // ================= TEST ROUTE =================
 app.get("/", (req, res) => {
-    res.send(" New GLAM ARTISTRY Backend Updated Running...");
+    res.send(" GLAM ARTISTRY Backend Updated Running...");
 });
 
 // ================= 404 HANDLER =================
