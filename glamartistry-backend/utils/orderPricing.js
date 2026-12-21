@@ -8,8 +8,8 @@
  * Optional .env overrides: SHIPPING_CHARGE, FREE_SHIPPING_ABOVE, DEFAULT_GST_RATE
  */
 
-const SHIPPING_CHARGE = Number(process.env.SHIPPING_CHARGE ?? 5);
-const FREE_SHIPPING_ABOVE = Number(process.env.FREE_SHIPPING_ABOVE ?? 1);
+const SHIPPING_CHARGE = Number(process.env.SHIPPING_CHARGE ?? 100);
+const FREE_SHIPPING_ABOVE = Number(process.env.FREE_SHIPPING_ABOVE ?? 1499);
 const DEFAULT_GST_RATE = Number(process.env.DEFAULT_GST_RATE ?? 18);
 
 const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
