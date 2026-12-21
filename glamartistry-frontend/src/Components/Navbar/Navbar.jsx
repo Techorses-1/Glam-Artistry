@@ -256,7 +256,7 @@ const Navbar = () => {
                         </li>
 
                         <li><NavLink to="/contact" className="navbar-link">CONTACT</NavLink></li>
-                        <li><NavLink to="/gifts" className="navbar-link">GIFTS</NavLink></li>
+                        {/* <li><NavLink to="/gifts" className="navbar-link">GIFTS</NavLink></li> */}
                     </ul>
 
                     {/* DESKTOP ICONS */}
@@ -369,7 +369,7 @@ const Navbar = () => {
                     </li>
 
                     <li><NavLink to="/contact" onClick={() => setMenuOpen(false)}>Contact</NavLink></li>
-                    <li><NavLink to="/gifts" onClick={() => setMenuOpen(false)}>Gifts</NavLink></li>
+                    {/* <li><NavLink to="/gifts" onClick={() => setMenuOpen(false)}>Gifts</NavLink></li> */}
                 </ul>
 
                 {/* MOBILE ICONS */}
