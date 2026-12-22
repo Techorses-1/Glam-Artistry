@@ -93,6 +93,9 @@ const OrderCard = ({ order, onViewOrder, onWriteReview }) => {
                     <span className={`oc__status-badge ${getStatusBadgeClass(order.orderStatus)}`}>
                         {getStatusLabel(order.orderStatus)}
                     </span>
+                    {order.paymentMethod !== "cod" && order.paymentStatus === "pending" && (
+                        <span className="oc__payment-pending">Payment pending</span>
+                    )}
                 </div>
                 <div className="oc__actions">
                     <button className="oc__view-btn" onClick={() => onViewOrder(order)}>

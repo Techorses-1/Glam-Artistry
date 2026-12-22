@@ -15,8 +15,10 @@ import ProductReviewModal from "./ProductReviewModal/ProductReviewModal";
 import RelatedProducts from "./RelatedProducts/RelatedProducts";
 
 // TEMP: these products are sold through Amazon for now
-const TEMP_BUY_LINK = "https://www.amazon.in/dp/B0HX45CBTN";
-const TEMP_BUY_SLUGS = ["secret-santa-gift-box", "new-year-collection"];
+const TEMP_BUY_LINKS = {
+    "secret-santa-gift-box": "https://www.amazon.in/dp/B0HX45CBTN",
+    "new-year-collection": "https://www.amazon.in/dp/B0HX934HTT?ref=clp_hp_h_pc",
+};
 
 const ProductPage = () => {
     // 🔧 FIX: Rename to `identifier` — it can be slug OR productId now
@@ -215,9 +217,12 @@ const ProductPage = () => {
 
     const allVariations = product?.variations || [];
 
-    // TEMP: true only for the two collection products
-    const isTempBuy =
-        TEMP_BUY_SLUGS.includes(identifier) || TEMP_BUY_SLUGS.includes(product?.slug);
+    // TEMP: Amazon link for this product, if any
+    const tempBuyLink =
+        TEMP_BUY_LINKS[identifier] ||
+        TEMP_BUY_LINKS[product?.slug] ||
+        null;
+    const isTempBuy = Boolean(tempBuyLink);
 
     // Sticky columns: the shorter column sticks, the taller one scrolls
     useEffect(() => {
@@ -342,7 +347,7 @@ const ProductPage = () => {
     const handleBuyNow = () => {
         // TEMP: open Amazon for the collection products
         if (isTempBuy) {
-            window.open(TEMP_BUY_LINK, "_blank", "noopener,noreferrer");
+            window.open(tempBuyLink, "_blank", "noopener,noreferrer");
             return;
         }
 

@@ -53,6 +53,9 @@ const CUSTOMER_HIDDEN_FIELDS = [
     "-shipment.labelUrl",
     "-shipment.invoiceUrl",
     "-shipment.manifestUrl",
+    "-paymentNote",
+    "-paidMarkedBy",
+    "-paidMarkedAt",
 ].join(" ");
 
 const escapeRegex = (text) => String(text).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -157,6 +160,9 @@ const archiveCancelledOrder = async (order, changedBy, cancelReason = "") => {
             paymentMethod: order.paymentMethod,
             paymentStatus: order.paymentStatus,
             testPayment: order.testPayment,
+            paymentNote: order.paymentNote,
+            paidMarkedBy: order.paidMarkedBy,
+            paidMarkedAt: order.paidMarkedAt,
             orderStatus: "cancelled",
             subtotal: order.subtotal,
             savings: order.savings,
@@ -596,7 +602,7 @@ router.put("/admin/update/:orderId", authAdmin, async (req, res) => {
         if (order.paymentMethod === "online" && order.paymentStatus !== "paid" && orderStatus !== "pending") {
             return res.status(400).json({
                 success: false,
-                message: "Payment has not been received for this order yet",
+                message: "Payment has not been received for this order yet. Mark the order as paid first.",
             });
         }
 
@@ -627,6 +633,85 @@ router.put("/admin/update/:orderId", authAdmin, async (req, res) => {
             data: order,
         });
     } catch (error) {
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// ========== ADMIN: MARK AN ORDER AS PAID (temporary flow until online payment is live) ==========
+// The team contacts the customer, gets the payment outside the site, then marks the order paid here.
+router.put("/admin/mark-paid/:orderId", authAdmin, async (req, res) => {
+    try {
+        const note = cleanText(req.body?.note).slice(0, 200);
+        const adminName = req.admin?.email || req.user?.email || "admin";
+
+        const existing = await Order.findOne({ orderId: req.params.orderId });
+        if (!existing) {
+            return res.status(404).json({ success: false, message: "Order not found" });
+        }
+        if (existing.paymentMethod === "cod") {
+            return res.status(400).json({
+                success: false,
+                message: "Cash on delivery orders are marked paid automatically when delivered.",
+            });
+        }
+        if (existing.paymentStatus === "paid") {
+            return res.status(400).json({ success: false, message: "This order is already marked as paid." });
+        }
+
+        // one step, so two admins clicking together cannot both mark it
+        const order = await Order.findOneAndUpdate(
+            { _id: existing._id, paymentStatus: { $ne: "paid" } },
+            { $set: { paymentStatus: "paid", paymentNote: note, paidMarkedBy: adminName, paidMarkedAt: new Date() } },
+            { new: true }
+        );
+        if (!order) {
+            return res.status(409).json({ success: false, message: "This order was just marked as paid. Please refresh." });
+        }
+
+        console.log(`[Payment] Order ${order.orderId} marked PAID by ${adminName}${note ? ` (${note})` : ""}`);
+        res.json({ success: true, message: "Order marked as paid", data: order });
+    } catch (error) {
+        console.error("Mark paid error:", error);
+        res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+// ========== ADMIN: UNDO "PAID" (only before shipping starts) ==========
+router.put("/admin/mark-unpaid/:orderId", authAdmin, async (req, res) => {
+    try {
+        const existing = await Order.findOne({ orderId: req.params.orderId });
+        if (!existing) {
+            return res.status(404).json({ success: false, message: "Order not found" });
+        }
+        if (existing.paymentStatus !== "paid") {
+            return res.status(400).json({ success: false, message: "This order is not marked as paid." });
+        }
+        if (!["pending", "confirmed"].includes(existing.orderStatus) || existing.shipment?.shiprocketOrderId) {
+            return res.status(400).json({
+                success: false,
+                message: "Payment cannot be undone once shipping has started.",
+            });
+        }
+
+        // an unpaid order cannot stay confirmed, so it goes back to pending
+        const order = await Order.findOneAndUpdate(
+            {
+                _id: existing._id,
+                paymentStatus: "paid",
+                orderStatus: { $in: ["pending", "confirmed"] },
+                "shipment.shiprocketOrderId": null,
+            },
+            { $set: { paymentStatus: "pending", orderStatus: "pending", paymentNote: "", paidMarkedBy: "", paidMarkedAt: null } },
+            { new: true }
+        );
+        if (!order) {
+            return res.status(409).json({ success: false, message: "The order has just changed. Please refresh." });
+        }
+
+        console.log(`[Payment] Order ${order.orderId} set back to UNPAID`);
+        res.json({ success: true, message: "Order set back to payment pending", data: order });
+    } catch (error) {
+        console.error("Mark unpaid error:", error);
         res.status(500).json({ success: false, message: error.message });
     }
 });

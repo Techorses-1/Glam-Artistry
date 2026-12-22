@@ -2,6 +2,9 @@ const sendEmail = require("./sendEmail");
 
 const sendOrderConfirmationToUser = async (order, userEmail, userName) => {
     try {
+        // Temporary flow until online payment is live: the team contacts the customer about the payment.
+        const paymentPending = order.paymentStatus !== "paid";
+
         const itemsList = order.items.map(item => `
             <tr>
                 <td style="padding: 8px; border-bottom: 1px solid #eee;">${item.productName} (${item.designName})</td>
@@ -13,10 +16,11 @@ const sendOrderConfirmationToUser = async (order, userEmail, userName) => {
 
         const emailHtml = `
             <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e0e0e0; border-radius: 10px;">
-                <h2 style="color: #2b2664; text-align: center;">Order Confirmation</h2>
+                <h2 style="color: #2b2664; text-align: center;">${paymentPending ? "Order Received" : "Order Confirmation"}</h2>
                 <hr style="border: none; border-top: 1px solid #e0e0e0;">
                 <p>Dear ${userName},</p>
                 <p>Thank you for your order! Your order has been placed successfully.</p>
+                ${paymentPending ? `<p style="background: #fff8e1; border-radius: 8px; padding: 12px 16px;"><strong>Payment pending:</strong> our team will contact you shortly to complete the payment. Your order will be processed once the payment is received.</p>` : ""}
                 <p><strong>Order ID:</strong> ${order.orderId}</p>
                 <p><strong>Order Date:</strong> ${new Date(order.orderDate).toLocaleDateString()}</p>
                 
@@ -55,6 +59,7 @@ const sendOrderConfirmationToUser = async (order, userEmail, userName) => {
                 </p>
                 
                 <p><strong>Payment Method:</strong> ${order.paymentMethod === "cod" ? "Cash on Delivery" : "Online Payment"}</p>
+                ${order.paymentMethod === "cod" ? "" : `<p><strong>Payment Status:</strong> ${paymentPending ? "Pending (our team will contact you)" : "Paid"}</p>`}
                 <p><strong>Order Status:</strong> ${order.orderStatus}</p>
                 
                 <hr style="border: none; border-top: 1px solid #e0e0e0;">
@@ -62,7 +67,7 @@ const sendOrderConfirmationToUser = async (order, userEmail, userName) => {
             </div>
         `;
 
-        await sendEmail(userEmail, `Order Confirmed - ${order.orderId}`, emailHtml);
+        await sendEmail(userEmail, `${paymentPending ? "Order Received" : "Order Confirmed"} - ${order.orderId}`, emailHtml);
         console.log(`Order confirmation email sent to ${userEmail}`);
     } catch (error) {
         console.error("Failed to send order confirmation email:", error);
@@ -71,6 +76,8 @@ const sendOrderConfirmationToUser = async (order, userEmail, userName) => {
 
 const sendOrderNotificationToAdmin = async (order) => {
     try {
+        const paymentPending = order.paymentStatus !== "paid" && order.paymentMethod !== "cod";
+
         const itemsList = order.items.map(item => `
             <tr>
                 <td style="padding: 8px; border-bottom: 1px solid #eee;">${item.productName} (${item.designName})</td>
@@ -86,7 +93,9 @@ const sendOrderNotificationToAdmin = async (order) => {
                 <p><strong>Order ID:</strong> ${order.orderId}</p>
                 <p><strong>Customer:</strong> ${order.shippingAddress.fullName}</p>
                 <p><strong>Phone:</strong> ${order.shippingAddress.phone}</p>
+                ${order.customerEmail ? `<p><strong>Email:</strong> ${order.customerEmail}</p>` : ""}
                 <p><strong>Order Date:</strong> ${new Date(order.orderDate).toLocaleString()}</p>
+                ${paymentPending ? `<p style="background: #fff8e1; border-radius: 8px; padding: 12px 16px;"><strong>PAYMENT PENDING:</strong> please contact the customer to collect the payment. Mark the order as paid in the admin panel once it is received.</p>` : ""}
                 
                 <h3>Order Items:</h3>
                 <table style="width: 100%; border-collapse: collapse;">
@@ -111,12 +120,13 @@ const sendOrderNotificationToAdmin = async (order) => {
                 </div>
                 
                 <p><strong>Payment Method:</strong> ${order.paymentMethod === "cod" ? "Cash on Delivery" : "Online Payment"}</p>
+                ${order.paymentMethod === "cod" ? "" : `<p><strong>Payment Status:</strong> ${paymentPending ? "PENDING" : "Paid"}</p>`}
                 <hr style="border: none; border-top: 1px solid #e0e0e0;">
                 <p style="font-size: 12px; color: #888; text-align: center;">Glam Artistry - Admin Notification</p>
             </div>
         `;
 
-        await sendEmail(process.env.ADMIN_EMAIL, `New Order - ${order.orderId}`, emailHtml);
+        await sendEmail(process.env.ADMIN_EMAIL, `New Order${paymentPending ? " (payment pending)" : ""} - ${order.orderId}`, emailHtml);
         console.log(`Admin notification sent for order ${order.orderId}`);
     } catch (error) {
         console.error("Failed to send admin notification:", error);

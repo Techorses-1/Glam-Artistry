@@ -202,6 +202,12 @@ const OrderDetailsModal = ({ order, onClose, onWriteReview, onCancelOrder }) => 
                                     <span className="odm__info-value">{order.paymentStatus || "Pending"}</span>
                                 </div>
                             </div>
+                            {order.paymentMethod !== "cod" && order.paymentStatus === "pending" && (
+                                <p className="odm__payment-notice">
+                                    Payment pending. Our team will contact you shortly to complete the payment. Your order will be
+                                    processed once the payment is received.
+                                </p>
+                            )}
                         </div>
 
                         {/* Courier / tracking (shown once the parcel is handed to a courier) */}

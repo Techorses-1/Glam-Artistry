@@ -123,7 +123,10 @@ const ShippingPanel = ({ order, config, configError, onReload }) => {
         if (order.paymentMethod === "cod") {
             return "Cash on delivery orders cannot be shipped through Shiprocket (prepaid orders only).";
         }
-        if (order.paymentStatus !== "paid") return "Payment has not been received for this order yet.";
+        if (order.paymentStatus !== "paid") return "Payment has not been received yet. Mark the order as paid first.";
+        if (order.testPayment && config && !config.sandbox) {
+            return "This order used the TEST payment, so it cannot be shipped on the live Shiprocket account.";
+        }
         if (!["confirmed", "processing"].includes(order.orderStatus)) {
             return `Set the order to Confirmed before shipping. Current status: ${order.orderStatus}.`;
         }

@@ -14,12 +14,21 @@ import about2 from "../../../assets/home/about/about2.jpg";
 
 const DESKTOP_QUERY = "(min-width: 993px)";
 
-// TEMP: both cards open this link for now
-const TEMP_BUY_LINK = "https://www.amazon.in/dp/B0HX45CBTN";
-
 const COLLECTIONS = [
-    { id: "christmas", label: "Christmas Collection", image: about2, slug: "secret-santa-gift-box" },
-    { id: "new-year", label: "New Year Collection", image: about1, slug: "new-year-collection" },
+    {
+        id: "christmas",
+        label: "Christmas Collection",
+        image: about2,
+        slug: "secret-santa-gift-box",
+        link: "https://www.amazon.in/dp/B0HX45CBTN",
+    },
+    {
+        id: "new-year",
+        label: "New Year Collection",
+        image: about1,
+        slug: "new-year-collection",
+        link: "https://www.amazon.in/dp/B0HX934HTT?ref=clp_hp_h_pc",
+    },
 ];
 
 const MOBILE_SLIDES = [...COLLECTIONS, ...COLLECTIONS].map((item, i) => ({
@@ -60,11 +69,11 @@ const Card = ({ item, onNavigate }) => (
         className="showcase-card"
         role="button"
         tabIndex={0}
-        onClick={() => onNavigate(item.slug)}
+        onClick={() => onNavigate(item.link)}
         onKeyDown={(e) => {
             if (e.key === "Enter" || e.key === " ") {
                 e.preventDefault();
-                onNavigate(item.slug);
+                onNavigate(item.link);
             }
         }}
     >
@@ -92,9 +101,10 @@ const ShowcaseSection = () => {
     //     navigate(`/product/${slug}`);
     // };
 
-    // TEMP: open Amazon buy link in a new tab
-    const handleNavigate = () => {
-        window.open(TEMP_BUY_LINK, "_blank", "noopener,noreferrer");
+    // TEMP: open the item's Amazon buy link in a new tab
+    const handleNavigate = (url) => {
+        if (!url) return;
+        window.open(url, "_blank", "noopener,noreferrer");
     };
 
     return (

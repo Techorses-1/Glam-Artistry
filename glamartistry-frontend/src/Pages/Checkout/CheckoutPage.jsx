@@ -4,6 +4,7 @@ import { toast, ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import {
     FiTruck,
+    FiPhoneCall,
     FiCreditCard,
     FiSmartphone,
     FiCheck,
@@ -16,6 +17,11 @@ import {
 } from "react-icons/fi";
 import { calculateTotals, POLICY_NOTE } from "../../utils/orderPricing"; // adjust the path if your folders differ
 import "./CheckoutPage.scss";
+
+// TEMPORARY pay-later flow, until online payment (Razorpay) is live: the customer places the order and our team
+// contacts them for the payment. The admin marks the order paid and then ships it. Switch it OFF with
+// VITE_PAY_LATER=false when online payment is ready.
+const PAY_LATER = import.meta.env.VITE_PAY_LATER !== "false";
 
 // TEMPORARY bridge: COD is removed. It only shows while VITE_ALLOW_COD=true is set
 // (and ALLOW_COD=true on the backend), until online payment (Razorpay) is live.
@@ -47,7 +53,8 @@ const CheckoutPage = () => {
     const [addresses, setAddresses] = useState([]);
     const [selectedAddress, setSelectedAddress] = useState(null);
     // null = nothing can be selected yet (online payment is coming soon)
-    const [selectedPayment, setSelectedPayment] = useState(TEST_PAYMENT ? "test" : ALLOW_COD ? "cod" : null);
+    const [selectedPayment, setSelectedPayment] = useState(TEST_PAYMENT ? "test" : PAY_LATER ? "later" : ALLOW_COD ? "cod" : null);
+    const [payLaterOrder, setPayLaterOrder] = useState(false); // the placed order is waiting for payment
     const placingRef = useRef(false); // blocks a second click on Place Order
     const [showSuccessModal, setShowSuccessModal] = useState(false);
     const [orderId, setOrderId] = useState(null);
@@ -375,7 +382,8 @@ const CheckoutPage = () => {
                     items: orderItems,
                     shippingAddress,
                     // the Test Payment option is sent as an online payment flagged as a test
-                    paymentMethod: selectedPayment === "test" ? "online" : selectedPayment,
+                    // "test" and "later" are both sent as an online payment: the server keeps it unpaid unless it is a test
+                    paymentMethod: selectedPayment === "test" || selectedPayment === "later" ? "online" : selectedPayment,
                     testPayment: selectedPayment === "test",
                     orderType,
                 }),
@@ -386,6 +394,7 @@ const CheckoutPage = () => {
             if (data.success) {
                 // Set real order ID from backend
                 setOrderId(data.data.orderId);
+                setPayLaterOrder(data.data.paymentStatus !== "paid" && data.data.paymentMethod !== "cod");
                 setShowSuccessModal(true);
                 toast.success("Order placed successfully!");
 
@@ -667,6 +676,30 @@ const CheckoutPage = () => {
                                         </div>
                                     )}
 
+                                    {/* TEMPORARY: place the order now, the team contacts the customer for the payment */}
+                                    {PAY_LATER && (
+                                        <div
+                                            className={`payment-option ${selectedPayment === "later" ? "selected" : ""}`}
+                                            onClick={() => setSelectedPayment("later")}
+                                        >
+                                            <div className="payment-radio">
+                                                <div className={`radio-circle ${selectedPayment === "later" ? "selected" : ""}`}>
+                                                    {selectedPayment === "later" && <div className="radio-dot"></div>}
+                                                </div>
+                                            </div>
+                                            <div className="payment-icon">
+                                                <FiPhoneCall />
+                                            </div>
+                                            <div className="payment-info">
+                                                <h4>Confirm Order, Pay Later</h4>
+                                                <p>Place your order now. Our team will contact you to complete the payment.</p>
+                                            </div>
+                                            <div className="payment-status">
+                                                <span className="available-badge">Available</span>
+                                            </div>
+                                        </div>
+                                    )}
+
                                     {/* TEMPORARY: COD is removed. Shown only while VITE_ALLOW_COD=true */}
                                     {ALLOW_COD && (
                                         <div
@@ -720,7 +753,7 @@ const CheckoutPage = () => {
                                     </div>
                                 </div>
 
-                                {!ALLOW_COD && !TEST_PAYMENT && (
+                                {!PAY_LATER && !ALLOW_COD && !TEST_PAYMENT && (
                                     <p className="payment-unavailable">
                                         Online payment (card / UPI) is coming soon. Orders can be placed as soon as it is available.
                                     </p>
@@ -748,11 +781,13 @@ const CheckoutPage = () => {
                                             <span>{formatPrice(orderSummary.total)}</span>
                                         </div>
                                         <p className="payment-note">
-                                            {TEST_PAYMENT
-                                                ? "*Test payment is on (testing only)"
-                                                : ALLOW_COD
-                                                    ? "*Cash on Delivery is available for now"
-                                                    : "*Online payment is coming soon"}
+                                            {selectedPayment === "later"
+                                                ? "*Nothing is charged now. Our team will contact you to complete the payment."
+                                                : selectedPayment === "test"
+                                                    ? "*Test payment is on (testing only)"
+                                                    : ALLOW_COD
+                                                        ? "*Cash on Delivery is available for now"
+                                                        : "*Online payment is coming soon"}
                                         </p>
                                         <p className="policy-note">{POLICY_NOTE}</p>
                                     </div>
@@ -926,8 +961,12 @@ const CheckoutPage = () => {
                         <div className="success-icon">
                             <FiCheck />
                         </div>
-                        <h2>Order Placed Successfully!</h2>
-                        <p>Your order has been placed successfully.</p>
+                        <h2>{payLaterOrder ? "Order Confirmed!" : "Order Placed Successfully!"}</h2>
+                        <p>
+                            {payLaterOrder
+                                ? "Your order is confirmed. Our team will contact you shortly regarding the payment."
+                                : "Your order has been placed successfully."}
+                        </p>
                         <div className="order-id">
                             <span>Order ID:</span>
                             <strong>{orderId}</strong>

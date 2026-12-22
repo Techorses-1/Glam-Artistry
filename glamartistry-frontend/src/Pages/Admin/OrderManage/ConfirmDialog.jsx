@@ -3,11 +3,12 @@
  * Place next to AdminOrders.jsx.  It reuses the existing ao__confirm-* class names.
  *
  * dialog = { title, message, details?: string[], warning?, confirmText?, cancelText?, onConfirm }
+ * children (optional) = extra content shown under the message, e.g. a note input
  */
 import React from "react";
 import { FiX } from "react-icons/fi";
 
-const ConfirmDialog = ({ dialog, onClose, busy = false }) => {
+const ConfirmDialog = ({ dialog, onClose, busy = false, children }) => {
     if (!dialog) return null;
 
     return (
@@ -28,6 +29,7 @@ const ConfirmDialog = ({ dialog, onClose, busy = false }) => {
                             ))}
                         </ul>
                     )}
+                    {children}
                     {dialog.warning && <p className="ao__confirm-warning">{dialog.warning}</p>}
                 </div>
                 <div className="ao__confirm-actions">

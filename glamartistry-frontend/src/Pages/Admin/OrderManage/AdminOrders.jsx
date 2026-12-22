@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { toast, ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import {
@@ -44,6 +44,8 @@ const AdminOrders = () => {
     const [showDetailModal, setShowDetailModal] = useState(false);
     const [updatingStatus, setUpdatingStatus] = useState(false);
     const [confirmDialog, setConfirmDialog] = useState(null);
+    const [paidNote, setPaidNote] = useState(""); // optional note typed in the "Mark as paid" pop-up
+    const paidNoteRef = useRef(""); // always holds the latest note (the pop-up button reads it)
     const [shippingConfig, setShippingConfig] = useState(null);
     const [configError, setConfigError] = useState("");
     const [stats, setStats] = useState({
@@ -264,6 +266,94 @@ const AdminOrders = () => {
             }
         } catch (error) {
             toast.error("Failed to update");
+        } finally {
+            setUpdatingStatus(false);
+        }
+    };
+
+    // Payment (temporary flow until online payment is live): the team contacts the customer, gets the payment,
+    // then the admin marks the order paid. Only after that the order can be confirmed and shipped.
+    const canMarkPaid = (order) =>
+        order.paymentMethod !== "cod" && order.paymentStatus !== "paid" && order.orderStatus !== "cancelled";
+
+    // "Undo paid" is only possible before shipping starts (the server checks this too)
+    const canUndoPaid = (order) =>
+        order.paymentMethod !== "cod" &&
+        order.paymentStatus === "paid" &&
+        ["pending", "confirmed"].includes(order.orderStatus) &&
+        !isInShiprocket(order);
+
+    const handleMarkPaid = (order) => {
+        paidNoteRef.current = "";
+        setPaidNote("");
+        setConfirmDialog({
+            kind: "markPaid",
+            title: "Mark as Paid",
+            message: `Have you received the payment for order ${order.orderId} (${formatPrice(order.total)})?`,
+            warning: "After this the order can be confirmed and shipped.",
+            confirmText: "Yes, mark as paid",
+            onConfirm: () => confirmMarkPaid(order.orderId),
+        });
+    };
+
+    const confirmMarkPaid = async (orderId) => {
+        const note = paidNoteRef.current.trim();
+        setConfirmDialog(null);
+        setUpdatingStatus(true);
+        try {
+            const response = await fetch(`${API_URL}/orders/admin/mark-paid/${orderId}`, {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                credentials: "include",
+                body: JSON.stringify({ note }),
+            });
+            const data = await response.json();
+
+            if (data.success) {
+                toast.success("Order marked as paid");
+                setSelectedOrder((prev) => (prev && prev.orderId === orderId ? { ...data.data, userId: prev.userId } : prev));
+                fetchOrders();
+                fetchStats();
+            } else {
+                toast.error(data.message || "Failed to mark as paid");
+            }
+        } catch (error) {
+            toast.error("Failed to mark as paid");
+        } finally {
+            setUpdatingStatus(false);
+        }
+    };
+
+    const handleMarkUnpaid = (order) => {
+        setConfirmDialog({
+            title: "Undo payment",
+            message: `Set order ${order.orderId} back to payment pending?`,
+            warning: "The order also goes back to Pending status. This is possible only before shipping starts.",
+            confirmText: "Yes, set back to pending",
+            onConfirm: () => confirmMarkUnpaid(order.orderId),
+        });
+    };
+
+    const confirmMarkUnpaid = async (orderId) => {
+        setConfirmDialog(null);
+        setUpdatingStatus(true);
+        try {
+            const response = await fetch(`${API_URL}/orders/admin/mark-unpaid/${orderId}`, {
+                method: "PUT",
+                credentials: "include",
+            });
+            const data = await response.json();
+
+            if (data.success) {
+                toast.success("Order set back to payment pending");
+                setSelectedOrder((prev) => (prev && prev.orderId === orderId ? { ...data.data, userId: prev.userId } : prev));
+                fetchOrders();
+                fetchStats();
+            } else {
+                toast.error(data.message || "Failed to undo payment");
+            }
+        } catch (error) {
+            toast.error("Failed to undo payment");
         } finally {
             setUpdatingStatus(false);
         }
@@ -519,8 +609,9 @@ const AdminOrders = () => {
                                         <td className="ao__order-payment">
                                             {paymentMethodLabel(order)}
                                             <small className={`ao__pay-status ao__pay-status--${order.paymentStatus}`}>
-                                                {order.paymentStatus}
+                                                {order.paymentStatus === "pending" && order.paymentMethod !== "cod" ? "payment pending" : order.paymentStatus}
                                             </small>
+                                            {order.testPayment && <small className="ao__test-badge">TEST PAYMENT</small>}
                                         </td>
                                         <td>
                                             <span className={`ao__status-badge ${getStatusBadge(order.orderStatus)}`}>
@@ -546,6 +637,15 @@ const AdminOrders = () => {
                                                 >
                                                     <FiEye />
                                                 </button>
+                                                {canMarkPaid(order) && !isCancelledView && (
+                                                    <button
+                                                        className="ao__markpaid-btn"
+                                                        onClick={() => handleMarkPaid(order)}
+                                                        disabled={updatingStatus}
+                                                    >
+                                                        Mark paid
+                                                    </button>
+                                                )}
                                                 {/* Status Select - only for orders that are not delivered, cancelled or managed by Shiprocket */}
                                                 {canShowStatusSelect(order) && (
                                                     <select
@@ -640,9 +740,55 @@ const AdminOrders = () => {
                                     </div>
                                     <div className="ao__info-item">
                                         <span className="ao__info-label">Payment Status:</span>
-                                        <span className="ao__info-value">{selectedOrder.paymentStatus}</span>
+                                        <span className="ao__info-value">
+                                            {selectedOrder.paymentStatus}
+                                            {selectedOrder.testPayment && <span className="ao__test-badge"> TEST PAYMENT (no real money)</span>}
+                                        </span>
                                     </div>
+                                    {selectedOrder.paymentStatus === "paid" && selectedOrder.paidMarkedAt && (
+                                        <div className="ao__info-item">
+                                            <span className="ao__info-label">Marked paid:</span>
+                                            <span className="ao__info-value">
+                                                {formatDateTime(selectedOrder.paidMarkedAt)}
+                                                {selectedOrder.paidMarkedBy ? ` by ${selectedOrder.paidMarkedBy}` : ""}
+                                            </span>
+                                        </div>
+                                    )}
+                                    {selectedOrder.paymentNote && (
+                                        <div className="ao__info-item">
+                                            <span className="ao__info-label">Payment note:</span>
+                                            <span className="ao__info-value">{selectedOrder.paymentNote}</span>
+                                        </div>
+                                    )}
                                 </div>
+
+                                {/* Payment pending: the team has to contact the customer */}
+                                {canMarkPaid(selectedOrder) && selectedOrder.orderStatus !== "cancelled" && (
+                                    <div className="ao__payment-alert">
+                                        <p>
+                                            <FiAlertTriangle /> Payment pending. Contact the customer
+                                            ({selectedOrder.shippingAddress?.phone}
+                                            {customerEmailOf(selectedOrder) ? `, ${customerEmailOf(selectedOrder)}` : ""}) to collect the
+                                            payment, then mark the order as paid. It cannot be confirmed or shipped before that.
+                                        </p>
+                                        <button
+                                            className="ao__markpaid-btn"
+                                            onClick={() => handleMarkPaid(selectedOrder)}
+                                            disabled={updatingStatus}
+                                        >
+                                            Mark as Paid
+                                        </button>
+                                    </div>
+                                )}
+                                {canUndoPaid(selectedOrder) && (
+                                    <button
+                                        className="ao__undopaid-btn"
+                                        onClick={() => handleMarkUnpaid(selectedOrder)}
+                                        disabled={updatingStatus}
+                                    >
+                                        Undo paid
+                                    </button>
+                                )}
                             </div>
 
                             {/* Cancellation details (cancelled archive only) */}
@@ -835,7 +981,23 @@ const AdminOrders = () => {
             )}
 
             {/* Custom confirmation pop-up (cancel order, stock checked) */}
-            <ConfirmDialog dialog={confirmDialog} onClose={() => setConfirmDialog(null)} busy={updatingStatus} />
+            <ConfirmDialog dialog={confirmDialog} onClose={() => setConfirmDialog(null)} busy={updatingStatus}>
+                {confirmDialog?.kind === "markPaid" && (
+                    <label className="ao__note-field">
+                        <span>Payment note (optional)</span>
+                        <input
+                            type="text"
+                            maxLength={200}
+                            placeholder="e.g. UPI ref 123456 / bank transfer"
+                            value={paidNote}
+                            onChange={(e) => {
+                                paidNoteRef.current = e.target.value;
+                                setPaidNote(e.target.value);
+                            }}
+                        />
+                    </label>
+                )}
+            </ConfirmDialog>
         </div>
     );
 };

@@ -37,6 +37,10 @@ const orderSchema = new mongoose.Schema({
     paymentMethod: { type: String, enum: ["cod", "online"], default: "online" },
     paymentStatus: { type: String, enum: ["pending", "paid", "failed"], default: "pending" },
     testPayment: { type: Boolean, default: false }, // TEST ONLY: marked paid without real money (see ALLOW_TEST_PAYMENT)
+    // Manual payment (temporary flow until Razorpay): filled when the admin marks the order paid
+    paymentNote: { type: String, default: "" }, // e.g. UPI reference, written by the admin
+    paidMarkedBy: { type: String, default: "" }, // admin who marked it paid
+    paidMarkedAt: { type: Date, default: null },
     orderStatus: {
         type: String,
         enum: ["pending", "confirmed", "processing", "shipped", "delivered", "cancelled"],
