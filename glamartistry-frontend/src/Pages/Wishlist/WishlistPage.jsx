@@ -82,11 +82,13 @@ const WishlistPage = () => {
         setAddingToCartItem(`${item.productId}-${item.variationId}`);
 
         try {
+            const metaEventId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
             const response = await fetch(`${import.meta.env.VITE_API_URL}/cart/add`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 credentials: "include",
                 body: JSON.stringify({
+                    metaEventId,
                     productId: item.productId,
                     variationId: item.variationId,
                     quantity: 1,
@@ -105,7 +107,7 @@ const WishlistPage = () => {
                     content_type: "product",
                     value: item.sellingPrice,
                     currency: "INR",
-                });
+                }, { eventID: metaEventId });
                 window.dispatchEvent(new Event("cartUpdated"));
             } else {
                 toast.error(data.message || "Failed to add to cart");

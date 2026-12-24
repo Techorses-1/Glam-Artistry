@@ -5,6 +5,7 @@ const Product = require("../models/Product");
 const Inventory = require("../models/Inventory");
 const authUser = require("../middleware/authUser");
 const mongoose = require("mongoose");
+const { sendEvent } = require("../utils/metaCapi");
 
 // ========== ADD TO CART ==========
 // POST /cart/add
@@ -46,6 +47,17 @@ router.post("/add", authUser, async (req, res) => {
             });
         }
 
+        // Meta Conversions API: called only after the item is saved
+        const trackAddToCart = () =>
+            sendEvent("AddToCart", req.body.metaEventId, req, {
+                email: req.user.email,
+                customData: {
+                    value: variation.sellingPrice * quantity,
+                    content_ids: [productId],
+                    content_name: product.name,
+                },
+            });
+
         // Check if already in cart
         const existingItem = await Cart.findOne({
             userId: req.user.id,
@@ -66,6 +78,7 @@ router.post("/add", authUser, async (req, res) => {
 
             existingItem.quantity = newQuantity;
             await existingItem.save();
+            trackAddToCart();
 
             return res.json({
                 success: true,
@@ -82,6 +95,7 @@ router.post("/add", authUser, async (req, res) => {
             quantity,
             designName,
         });
+        trackAddToCart();
 
         res.status(201).json({
             success: true,

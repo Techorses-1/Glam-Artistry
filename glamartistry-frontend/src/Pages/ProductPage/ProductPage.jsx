@@ -60,6 +60,7 @@ const ProductPage = () => {
 
     // Meta Pixel: ViewContent, once per product
     const viewedRef = useRef(null);
+    const viewEventIdRef = useRef(null);
     useEffect(() => {
         if (!product?.productId || viewedRef.current === product.productId) return;
         viewedRef.current = product.productId;
@@ -69,7 +70,7 @@ const ProductPage = () => {
             content_type: "product",
             value: product.variations?.[0]?.sellingPrice || 0,
             currency: "INR",
-        });
+        }, { eventID: viewEventIdRef.current });
     }, [product]);
 
     // Fetch product data
@@ -77,8 +78,9 @@ const ProductPage = () => {
         const fetchProduct = async () => {
             setLoading(true);
             try {
+                viewEventIdRef.current = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
                 const response = await fetch(
-                    `${import.meta.env.VITE_API_URL}/products/get/${identifier}`,
+                    `${import.meta.env.VITE_API_URL}/products/get/${identifier}?metaEventId=${viewEventIdRef.current}`,
                     { credentials: "include" }
                 );
                 const data = await response.json();
@@ -342,11 +344,13 @@ const ProductPage = () => {
             return;
         }
 
+        const metaEventId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
         const response = await fetch(`${import.meta.env.VITE_API_URL}/cart/add`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             credentials: "include",
             body: JSON.stringify({
+                metaEventId,
                 productId: product.productId,        // ✅ already real ID
                 variationId: selectedVariation.variationId,
                 quantity: quantity,
@@ -369,7 +373,7 @@ const ProductPage = () => {
                 content_type: "product",
                 value: selectedVariation.sellingPrice * quantity,
                 currency: "INR",
-            });
+            }, { eventID: metaEventId });
             window.dispatchEvent(new Event('cartUpdated'));
         } else {
             toast.error(data.message || "Failed to add to cart");

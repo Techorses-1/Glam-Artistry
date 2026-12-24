@@ -17,6 +17,7 @@ const StockHistory = require("../models/StockHistory");
 const authAdmin = require("../middleware/authAdmin");
 const upload = require("../middleware/upload");
 const { uploadToS3, uploadMultipleToS3, deleteFromS3, deleteMultipleFromS3 } = require("../utils/s3Upload");
+const { sendEvent } = require("../utils/metaCapi");
 
 // ========== HELPERS ==========
 
@@ -407,6 +408,15 @@ router.get("/get/:id", async (req, res) => {
                 stock: inventoryMap[v.variationId] || 0
             })),
         };
+
+        // Meta Conversions API: only when the website sends an event ID
+        sendEvent("ViewContent", req.query.metaEventId, req, {
+            customData: {
+                value: product.variations[0]?.sellingPrice || 0,
+                content_ids: [product.productId],
+                content_name: product.name,
+            },
+        });
 
         res.json({ success: true, data: productWithStock });
     } catch (error) {
