@@ -171,6 +171,20 @@ const CheckoutPage = () => {
         });
     };
 
+    // Meta Pixel: InitiateCheckout, once when the items are loaded
+    const checkoutTrackedRef = useRef(false);
+    useEffect(() => {
+        if (checkoutTrackedRef.current || cartItems.length === 0) return;
+        checkoutTrackedRef.current = true;
+        window.fbq?.("track", "InitiateCheckout", {
+            content_ids: cartItems.map((i) => i.productId),
+            content_type: "product",
+            num_items: cartItems.reduce((n, i) => n + i.quantity, 0),
+            value: calculateTotals(cartItems).total,
+            currency: "INR",
+        });
+    }, [cartItems]);
+
     // Initialize checkout
     useEffect(() => {
         const initCheckout = async () => {
@@ -396,6 +410,15 @@ const CheckoutPage = () => {
                 setOrderId(data.data.orderId);
                 setPayLaterOrder(data.data.paymentStatus !== "paid" && data.data.paymentMethod !== "cod");
                 setShowSuccessModal(true);
+                // Meta Pixel: Purchase (test orders are not counted)
+                if (selectedPayment !== "test") {
+                    window.fbq?.("track", "Purchase", {
+                        content_ids: orderItems.map((i) => i.productId),
+                        content_type: "product",
+                        value: orderSummary.total,
+                        currency: "INR",
+                    }, { eventID: String(data.data.orderId) });
+                }
                 toast.success("Order placed successfully!");
 
                 // Auto redirect after 4 seconds

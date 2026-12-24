@@ -52,6 +52,20 @@ const ProductPage = () => {
     const [showReviewModal, setShowReviewModal] = useState(false);
     const [reviewsLoading, setReviewsLoading] = useState(false);
 
+    // Meta Pixel: ViewContent, once per product
+    const viewedRef = useRef(null);
+    useEffect(() => {
+        if (!product?.productId || viewedRef.current === product.productId) return;
+        viewedRef.current = product.productId;
+        window.fbq?.("track", "ViewContent", {
+            content_ids: [product.productId],
+            content_name: product.name,
+            content_type: "product",
+            value: product.variations?.[0]?.sellingPrice || 0,
+            currency: "INR",
+        });
+    }, [product]);
+
     // Fetch product data
     useEffect(() => {
         const fetchProduct = async () => {
@@ -338,6 +352,13 @@ const ProductPage = () => {
         if (data.success) {
             toast.success(`Added ${quantity} × ${product.name} to cart`);
             setShowCartSidebar(true);
+            window.fbq?.("track", "AddToCart", {
+                content_ids: [product.productId],
+                content_name: product.name,
+                content_type: "product",
+                value: selectedVariation.sellingPrice * quantity,
+                currency: "INR",
+            });
             window.dispatchEvent(new Event('cartUpdated'));
         } else {
             toast.error(data.message || "Failed to add to cart");
