@@ -1,5 +1,5 @@
-import React, { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import React, { useState, useEffect } from "react";
+import { useNavigate, useLocation } from "react-router-dom";
 import { Formik, Form } from "formik";
 import * as Yup from "yup";
 import { toast, ToastContainer } from "react-toastify";
@@ -15,6 +15,14 @@ const UserAuth = () => {
   const [loading, setLoading] = useState(false);
   const [showForgotModal, setShowForgotModal] = useState(false);
   const navigate = useNavigate();
+  const location = useLocation();
+
+  // Show why the user was sent to this page
+  useEffect(() => {
+    if (location.state?.message) {
+      toast.info(location.state.message, { toastId: "login-needed" });
+    }
+  }, []);
 
   // Login validation schema
   const loginSchema = Yup.object({
@@ -45,6 +53,10 @@ const UserAuth = () => {
       .required("Confirm password is required"),
   });
 
+  // Keep the base class always, add the error class only when needed
+  const inputClass = (name, errors, touched) =>
+    `ua__input${touched[name] && errors[name] ? " ua__input--error" : ""}`;
+
   // Handle Login
   const handleLogin = async (values) => {
     setLoading(true);
@@ -66,7 +78,9 @@ const UserAuth = () => {
       if (response.ok) {
         toast.success("Login successful! Redirecting...");
         setTimeout(() => {
-          navigate("/");
+          // Go back to the page the user came from, otherwise home
+          const from = location.state?.from;
+          navigate(from || "/", { replace: true, state: from?.state });
         }, 1500);
       } else {
         toast.error(data.message || "Login failed");
@@ -154,6 +168,7 @@ const UserAuth = () => {
           {/* Login Form */}
           {isLogin ? (
             <Formik
+              key="login"
               initialValues={{ email: "", password: "" }}
               validationSchema={loginSchema}
               onSubmit={handleLogin}
@@ -168,7 +183,7 @@ const UserAuth = () => {
                       value={values.email}
                       onChange={handleChange}
                       onBlur={handleBlur}
-                      className={touched.email && errors.email ? "ua__input--error" : "ua__input"}
+                      className={inputClass("email", errors, touched)}
                     />
                     {touched.email && errors.email && (
                       <span className="ua__error">{errors.email}</span>
@@ -184,7 +199,7 @@ const UserAuth = () => {
                         value={values.password}
                         onChange={handleChange}
                         onBlur={handleBlur}
-                        className={touched.password && errors.password ? "ua__input--error" : "ua__input"}
+                        className={inputClass("password", errors, touched)}
                       />
                       <button
                         type="button"
@@ -236,6 +251,7 @@ const UserAuth = () => {
           ) : (
             // Register Form
             <Formik
+              key="register"
               initialValues={{ name: "", email: "", phone: "", password: "", confirmPassword: "" }}
               validationSchema={registerSchema}
               onSubmit={handleRegister}
@@ -250,7 +266,7 @@ const UserAuth = () => {
                       value={values.name}
                       onChange={handleChange}
                       onBlur={handleBlur}
-                      className={touched.name && errors.name ? "ua__input--error" : "ua__input"}
+                      className={inputClass("name", errors, touched)}
                     />
                     {touched.name && errors.name && (
                       <span className="ua__error">{errors.name}</span>
@@ -265,7 +281,7 @@ const UserAuth = () => {
                       value={values.email}
                       onChange={handleChange}
                       onBlur={handleBlur}
-                      className={touched.email && errors.email ? "ua__input--error" : "ua__input"}
+                      className={inputClass("email", errors, touched)}
                     />
                     {touched.email && errors.email && (
                       <span className="ua__error">{errors.email}</span>
@@ -280,7 +296,7 @@ const UserAuth = () => {
                       value={values.phone}
                       onChange={handleChange}
                       onBlur={handleBlur}
-                      className={touched.phone && errors.phone ? "ua__input--error" : "ua__input"}
+                      className={inputClass("phone", errors, touched)}
                     />
                     {touched.phone && errors.phone && (
                       <span className="ua__error">{errors.phone}</span>
@@ -296,7 +312,7 @@ const UserAuth = () => {
                         value={values.password}
                         onChange={handleChange}
                         onBlur={handleBlur}
-                        className={touched.password && errors.password ? "ua__input--error" : "ua__input"}
+                        className={inputClass("password", errors, touched)}
                       />
                       <button
                         type="button"
@@ -320,7 +336,7 @@ const UserAuth = () => {
                         value={values.confirmPassword}
                         onChange={handleChange}
                         onBlur={handleBlur}
-                        className={touched.confirmPassword && errors.confirmPassword ? "ua__input--error" : "ua__input"}
+                        className={inputClass("confirmPassword", errors, touched)}
                       />
                       <button
                         type="button"

@@ -23,6 +23,14 @@ const WishlistPage = () => {
             const response = await fetch(`${import.meta.env.VITE_API_URL}/wishlist/get`, {
                 credentials: "include",
             });
+            if (response.status === 401 || response.status === 403) {
+                navigate("/login", {
+                    replace: true,
+                    state: { from: { pathname: "/wishlist" }, message: "Please log in to see your wishlist" },
+                });
+                return;
+            }
+
             const data = await response.json();
 
             if (data.success) {
@@ -91,6 +99,13 @@ const WishlistPage = () => {
             if (data.success) {
                 toast.success(`${item.productName} (${item.designName}) added to cart`);
                 setShowCartSidebar(true);
+                window.fbq?.("track", "AddToCart", {
+                    content_ids: [item.productId],
+                    content_name: item.productName,
+                    content_type: "product",
+                    value: item.sellingPrice,
+                    currency: "INR",
+                });
                 window.dispatchEvent(new Event("cartUpdated"));
             } else {
                 toast.error(data.message || "Failed to add to cart");

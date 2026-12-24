@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, useLocation } from "react-router-dom";
 import { FiShoppingCart, FiChevronLeft, FiZap } from "react-icons/fi";
 import { FaHeart, FaRegHeart } from "react-icons/fa";
 import { Swiper, SwiperSlide } from "swiper/react";
@@ -24,6 +24,12 @@ const ProductPage = () => {
     // 🔧 FIX: Rename to `identifier` — it can be slug OR productId now
     const { productId: identifier } = useParams();
     const navigate = useNavigate();
+    const location = useLocation();
+
+    // Send logged-out users to login, then bring them back here
+    const goToLogin = (message) => {
+        navigate("/login", { state: { from: { pathname: location.pathname, search: location.search }, message } });
+    };
 
     const sectionRef = useRef(null);
     const rightColumnRef = useRef(null);
@@ -348,6 +354,11 @@ const ProductPage = () => {
             }),
         });
 
+        if (response.status === 401 || response.status === 403) {
+            goToLogin("Please log in to add items to your cart");
+            return;
+        }
+
         const data = await response.json();
         if (data.success) {
             toast.success(`Added ${quantity} × ${product.name} to cart`);
@@ -412,7 +423,7 @@ const ProductPage = () => {
             }
         } else {
             try {
-                await fetch(`${import.meta.env.VITE_API_URL}/wishlist/add`, {
+                const res = await fetch(`${import.meta.env.VITE_API_URL}/wishlist/add`, {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     credentials: "include",
@@ -421,6 +432,11 @@ const ProductPage = () => {
                         variationId: selectedVariation.variationId,
                     }),
                 });
+                if (res.status === 401 || res.status === 403) {
+                    goToLogin("Please log in to save items to your wishlist");
+                    return;
+                }
+                if (!res.ok) throw new Error("Wishlist add failed");
                 setIsInWishlist(true);
                 toast.success("Added to wishlist");
             } catch (err) {

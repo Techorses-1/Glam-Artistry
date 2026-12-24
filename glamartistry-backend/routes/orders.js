@@ -34,6 +34,7 @@ const {
     sendOrderCancelledToUser,
     sendOrderCancelledToAdmin,
 } = require("../utils/orderEmail");
+const { sendPurchaseEvent } = require("../utils/metaCapi");
 
 const ALLOW_COD = process.env.ALLOW_COD === "true";
 
@@ -363,6 +364,9 @@ router.post("/create", authUser, async (req, res) => {
                 console.error("Cart clear error:", cartError);
             }
         }
+
+        // Meta Conversions API (test orders are not counted). Not awaited, so checkout is not slowed down.
+        if (!wantsTestPayment) sendPurchaseEvent(order, req);
 
         try {
             await sendOrderConfirmationToUser(order, user.email, user.name);

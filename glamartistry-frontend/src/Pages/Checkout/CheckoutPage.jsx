@@ -98,13 +98,12 @@ const CheckoutPage = () => {
                 setIsAuthenticated(true);
                 return true;
             } else {
-                toast.error("Please login to continue");
-                navigate("/login");
+                navigate("/login", { replace: true, state: { from: { pathname: location.pathname, state: location.state }, message: "Please log in to continue" } });
                 return false;
             }
         } catch (error) {
             toast.error("Authentication failed");
-            navigate("/login");
+            navigate("/login", { replace: true, state: { from: { pathname: location.pathname, state: location.state }, message: "Please log in to continue" } });
             return false;
         }
     };

@@ -7,7 +7,7 @@ import "swiper/css/navigation";
 import { FiChevronLeft, FiChevronRight, FiHeart, FiArrowUpRight } from "react-icons/fi";
 import { motion, useInView } from "framer-motion";
 import { toast } from "react-toastify";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 
 // Format category name for display
 const formatCategory = (str) => {
@@ -98,6 +98,8 @@ const ProductCard = ({ item, index, wished, onWishlistClick }) => {
 
 const BestSellers = () => {
     const sectionRef = useRef(null);
+    const navigate = useNavigate();
+    const location = useLocation();
     const isInView = useInView(sectionRef, { once: true, amount: 0.1 });
 
     const [products, setProducts] = useState([]);
@@ -158,10 +160,12 @@ const BestSellers = () => {
             });
 
             if (!response.ok) {
-                toast.error("Please login to add items to wishlist");
-                setTimeout(() => {
-                    window.location.href = "/login";
-                }, 1500);
+                navigate("/login", {
+                    state: {
+                        from: { pathname: location.pathname, search: location.search },
+                        message: "Please log in to save items to your wishlist",
+                    },
+                });
                 return;
             }
 

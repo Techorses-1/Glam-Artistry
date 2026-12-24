@@ -153,7 +153,7 @@ const Navbar = () => {
         if (isLoggedIn) {
             navigate(path);
         } else {
-            navigate("/login");
+            navigate("/login", { state: { from: { pathname: path }, message: "Please log in to continue" } });
         }
     };
 
@@ -162,9 +162,19 @@ const Navbar = () => {
         if (isLoggedIn) {
             setShowCartSidebar(true);
         } else {
-            navigate("/login");
+            // come back to this page after login and open the cart
+            navigate("/login", {
+                state: {
+                    from: { pathname: location.pathname, search: location.search, state: { ...location.state, openCart: true } },
+                    message: "Please log in to see your cart",
+                },
+            });
         }
     };
+
+    useEffect(() => {
+        if (location.state?.openCart) setShowCartSidebar(true);
+    }, [location]);
 
     // Check if a category page is active
     const isProductsActive = location.pathname.startsWith("/category/");

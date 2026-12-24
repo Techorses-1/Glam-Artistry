@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import { toast, ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import {
@@ -12,7 +12,8 @@ import {
     FiCheck,
     FiX,
     FiPlus,
-    FiStar
+    FiStar,
+    FiLogOut
 } from "react-icons/fi";
 import OrderCard from "./OrderCardModal/OrderCard";
 import OrderDetailsModal from "./OrderDetailsModal/OrderDetailsModal";
@@ -22,7 +23,8 @@ import MyReviews from "./MyReviews/MyReviews";
 
 const ProfilePage = () => {
     const navigate = useNavigate();
-    const [activeTab, setActiveTab] = useState("profile");
+    const location = useLocation();
+    const [activeTab, setActiveTab] = useState(location.state?.activeTab || "profile");
     const [loading, setLoading] = useState(false);
     const [user, setUser] = useState(null);
 
@@ -79,8 +81,10 @@ const ProfilePage = () => {
                     phone: data.data.phone || "",
                 });
             } else {
-                toast.error("Please login to view profile");
-                navigate("/user-auth");
+                navigate("/login", {
+                    replace: true,
+                    state: { from: { pathname: "/profile" }, message: "Please log in to view your profile" },
+                });
             }
         } catch (error) {
             toast.error("Failed to load profile");
@@ -132,6 +136,20 @@ const ProfilePage = () => {
             fetchOrders();
         }
     }, [activeTab]);
+
+    // Logout: the server clears the login cookie
+    const handleLogout = async () => {
+        try {
+            const response = await fetch(`${import.meta.env.VITE_API_URL}/users/logout`, {
+                method: "POST",
+                credentials: "include",
+            });
+            if (!response.ok) throw new Error("Logout failed");
+            navigate("/", { replace: true });
+        } catch (error) {
+            toast.error("Failed to log out. Please try again.");
+        }
+    };
 
     // Handle profile update
     const handleProfileUpdate = async (e) => {
@@ -582,6 +600,10 @@ const ProfilePage = () => {
                                     <span className="pp__nav-label">{item.label}</span>
                                 </button>
                             ))}
+                            <button className="pp__nav-item" onClick={handleLogout} style={{ color: "#d32f2f" }}>
+                                <span className="pp__nav-icon"><FiLogOut /></span>
+                                <span className="pp__nav-label">Logout</span>
+                            </button>
                         </nav>
                     </div>
 
